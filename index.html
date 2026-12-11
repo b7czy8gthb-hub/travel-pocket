@@ -6,25 +6,24 @@
   <title>出國隨身小幫手 | Travel Pocket</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
   <style>
     body {
       font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
-      background-color: #F7F6F2;
-      color: #2D312E;
+      background-color: #FAF6F5;
+      color: #493D40;
       padding-bottom: 85px;
       -webkit-tap-highlight-color: transparent;
     }
-    .sage-bg { background-color: #6B8E78; }
-    .sage-text { color: #6B8E78; }
-    .sage-light { background-color: #EBF1ED; }
-    .milktea-bg { background-color: #B8A99A; }
-    .milktea-light { background-color: #F3EFEA; }
+    .rose-bg { background-color: #B7808B; }
+    .rose-deep-text { color: #98636F; }
+    .rose-light { background-color: #F2E3E6; }
     .card {
       background: #FFFFFF;
       border-radius: 16px;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.03);
-      border: 1px solid #EAE6DF;
+      box-shadow: 0 2px 10px rgba(73, 61, 64, 0.04);
+      border: 1px solid #E9D8DC;
     }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -33,19 +32,19 @@
 <body>
 
   <!-- 頂部標題列 -->
-  <header class="sticky top-0 z-30 bg-[#F7F6F2]/95 backdrop-blur-md border-b border-[#E5E0D8] px-4 py-3 flex items-center justify-between">
+  <header class="sticky top-0 z-30 bg-[#FAF6F5]/95 backdrop-blur-md border-b border-[#E9D8DC] px-4 py-3 flex items-center justify-between">
     <div>
       <div class="flex items-center gap-2">
-        <span id="tripTitle" class="font-bold text-lg text-[#2D312E]">🇯🇵 東京親子自由行</span>
-        <button onclick="editTripHeader()" class="text-xs px-2 py-0.5 rounded-full bg-[#EAE6DF] text-[#5C5852]">編輯</button>
+        <span id="tripTitle" class="font-bold text-lg text-[#493D40]">🇯🇵 東京親子自由行</span>
+        <button onclick="editTripHeader()" class="text-xs px-2.5 py-0.5 rounded-full bg-[#F2E3E6] text-[#98636F] font-medium">編輯</button>
       </div>
-      <p id="tripDates" class="text-xs text-[#7A756E] mt-0.5">2026/12/20 (日) – 12/23 (三) · 六本木</p>
+      <p id="tripDates" class="text-xs text-[#78686D] mt-0.5">2026/12/20 (日) – 12/23 (三) · 六本木</p>
     </div>
     <div class="flex flex-col items-end gap-1">
-      <button onclick="pullFromCloud()" id="syncBadge" class="text-[11px] px-2.5 py-0.5 rounded-full sage-light sage-text font-bold">
+      <button onclick="pullFromCloud()" id="syncBadge" class="text-[11px] px-2.5 py-0.5 rounded-full rose-light rose-deep-text font-bold">
         ☁️ 讀取中...
       </button>
-      <button onclick="resetToDefault()" class="text-[11px] text-[#8C857B] underline">重置預設</button>
+      <button onclick="resetToDefault()" class="text-[11px] text-[#78686D] underline">重置預設</button>
     </div>
   </header>
 
@@ -54,115 +53,106 @@
 
     <!-- ==================== 分頁 1：行程與導航 ==================== -->
     <section id="tab-itinerary" class="space-y-4">
-      <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1" id="dayTabs"></div>
+      <div class="grid grid-cols-4 gap-1.5" id="dayTabs"></div>
       <div id="itineraryList" class="space-y-3"></div>
-      <button onclick="openAddItineraryModal()" class="w-full py-3 rounded-xl border-2 border-dashed border-[#C5BEB5] text-[#6E685F] font-medium text-sm flex items-center justify-center gap-1 active:bg-[#EFECE6]">
-        ＋ 新增這天的行程 / 餐廳
+      <button onclick="openAddItineraryModal()" class="w-full py-3 rounded-xl border border-dashed border-[#B7808B] bg-white/60 text-[#98636F] font-medium text-sm flex items-center justify-center gap-1.5 active:bg-[#F2E3E6]">
+        <i data-lucide="plus" class="w-4 h-4"></i>
+        <span>新增這天的行程 / 餐廳</span>
       </button>
     </section>
 
     <!-- ==================== 分頁 2：飯店與重要憑證 ==================== -->
     <section id="tab-info" class="hidden space-y-4">
       <div class="flex items-center justify-between">
-        <h2 class="font-bold text-base">飯店、訂位與常用資訊</h2>
-        <button onclick="openAddInfoModal()" class="text-xs px-3 py-1.5 rounded-lg sage-bg text-white font-medium">＋ 新增卡片</button>
+        <h2 class="font-bold text-base text-[#493D40]">飯店、訂位與常用資訊</h2>
+        <button onclick="openAddInfoModal()" class="text-xs px-3 py-1.5 rounded-lg rose-bg text-white font-medium inline-flex items-center gap-1">
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+          <span>新增卡片</span>
+        </button>
       </div>
-      <p class="text-xs text-[#7A756E]">電腦先填好，手機直接點「複製」或「大字顯示」給司機與櫃檯看。</p>
+      <p class="text-xs text-[#78686D]">電腦先填好，手機直接點「複製」或「大字顯示」給司機與櫃檯看。</p>
       <div id="infoList" class="space-y-3"></div>
     </section>
 
-    <!-- ==================== 分頁 3：大字體溝通字卡 ==================== -->
-    <section id="tab-phrases" class="hidden space-y-3">
-      <div class="flex items-center justify-between">
-        <h2 class="font-bold text-base">隨身溝通字卡（點擊放大）</h2>
-        <button onclick="openAddPhraseModal()" class="text-xs px-3 py-1.5 rounded-lg milktea-bg text-white font-medium">＋ 自訂字卡</button>
-      </div>
-      <div id="phraseList" class="grid grid-cols-1 gap-2.5"></div>
-    </section>
-
-    <!-- ==================== 分頁 4：匯率與隨手記帳 ==================== -->
+    <!-- ==================== 分頁 3：匯率與隨手記帳 ==================== -->
     <section id="tab-expense" class="hidden space-y-4">
       <div class="card p-4 space-y-3">
         <div class="flex items-center justify-between">
-          <span class="font-bold text-sm">💱 快速匯率換算</span>
-          <div class="flex items-center gap-1 text-xs">
-            <span>1 <span class="currencyCode">JPY</span> =</span>
-            <input id="fxRateInput" type="number" step="0.0001" class="w-20 px-2 py-1 border rounded text-right font-mono bg-[#FAF9F6]" onchange="updateFxRate(this.value)" />
+          <span class="font-bold text-sm text-[#493D40]">💱 快速匯率換算</span>
+          <div class="flex items-center gap-1 text-xs text-[#78686D]">
+            <span>1 <span class="currencyCode font-medium text-[#493D40]">JPY</span> =</span>
+            <input id="fxRateInput" type="number" step="0.0001" class="w-20 px-2 py-1 border border-[#E9D8DC] rounded text-right font-mono text-[#493D40] bg-[#FAF6F5]" onchange="updateFxRate(this.value)" />
             <span>TWD</span>
           </div>
         </div>
         <div class="grid grid-cols-2 gap-3 items-center">
           <div>
-            <label class="text-xs text-[#7A756E] block mb-1">當地金額 (<span class="currencyCode">JPY</span>)</label>
-            <input id="calcForeign" type="number" placeholder="輸入金額" oninput="calcFromForeign(this.value)" class="w-full px-3 py-2 rounded-xl border border-[#DCD6CD] text-lg font-bold bg-[#FAF9F6]" />
+            <label class="text-xs text-[#78686D] block mb-1">當地金額 (<span class="currencyCode">JPY</span>)</label>
+            <input id="calcForeign" type="number" placeholder="輸入金額" oninput="calcFromForeign(this.value)" class="w-full px-3 py-2 rounded-xl border border-[#E9D8DC] text-lg font-bold text-[#493D40] bg-[#FAF6F5]" />
           </div>
           <div>
-            <label class="text-xs text-[#7A756E] block mb-1">約合台幣 (TWD)</label>
-            <input id="calcTwd" type="number" placeholder="台幣金額" oninput="calcFromTwd(this.value)" class="w-full px-3 py-2 rounded-xl border border-[#DCD6CD] text-lg font-bold sage-text bg-[#FAF9F6]" />
+            <label class="text-xs text-[#78686D] block mb-1">約合台幣 (TWD)</label>
+            <input id="calcTwd" type="number" placeholder="台幣金額" oninput="calcFromTwd(this.value)" class="w-full px-3 py-2 rounded-xl border border-[#E9D8DC] text-lg font-bold rose-deep-text bg-[#FAF6F5]" />
           </div>
         </div>
       </div>
 
       <div class="card p-4 space-y-3">
-        <h3 class="font-bold text-sm">📝 記一筆花費（雲端同步）</h3>
+        <h3 class="font-bold text-sm text-[#493D40]">📝 記一筆花費（雲端同步）</h3>
         <div class="grid grid-cols-3 gap-2">
-          <input id="expItem" type="text" placeholder="項目 (如: 拉麵)" class="col-span-2 px-3 py-2 rounded-xl border border-[#DCD6CD] text-sm" />
-          <input id="expAmount" type="number" placeholder="當地金額" class="px-3 py-2 rounded-xl border border-[#DCD6CD] text-sm font-mono" />
+          <input id="expItem" type="text" placeholder="項目 (如: 拉麵)" class="col-span-2 px-3 py-2 rounded-xl border border-[#E9D8DC] text-sm text-[#493D40] bg-[#FAF6F5]/50" />
+          <input id="expAmount" type="number" placeholder="當地金額" class="px-3 py-2 rounded-xl border border-[#E9D8DC] text-sm font-mono text-[#493D40] bg-[#FAF6F5]/50" />
         </div>
         <div class="flex gap-2">
-          <select id="expPay" class="px-3 py-2 rounded-xl border border-[#DCD6CD] text-sm bg-white">
+          <select id="expPay" class="px-3 py-2 rounded-xl border border-[#E9D8DC] text-sm text-[#493D40] bg-white">
             <option value="刷卡">💳 刷卡</option>
             <option value="現金">💴 現金</option>
             <option value="交通卡">🚃 IC卡/交通卡</option>
           </select>
-          <button onclick="addExpense()" class="flex-1 py-2 rounded-xl sage-bg text-white font-medium text-sm">加入紀錄</button>
+          <button onclick="addExpense()" class="flex-1 py-2 rounded-xl rose-bg text-white font-medium text-sm active:opacity-90">加入紀錄</button>
         </div>
       </div>
 
       <div class="card p-4">
-        <div class="flex justify-between items-center pb-3 border-b border-[#EAE6DF]">
-          <span class="text-sm font-bold">累計花費</span>
+        <div class="flex justify-between items-center pb-3 border-b border-[#E9D8DC]">
+          <span class="text-sm font-bold text-[#493D40]">累計花費</span>
           <div class="text-right">
-            <div id="totalForeign" class="font-bold text-base">0 JPY</div>
-            <div id="totalTwd" class="text-xs sage-text font-medium">≈ NT$ 0</div>
+            <div id="totalForeign" class="font-bold text-base text-[#493D40]">0 JPY</div>
+            <div id="totalTwd" class="text-xs rose-deep-text font-medium">≈ NT$ 0</div>
           </div>
         </div>
-        <div id="expenseList" class="divide-y divide-[#F0ECE4] mt-2 max-h-64 overflow-y-auto"></div>
+        <div id="expenseList" class="divide-y divide-[#E9D8DC] mt-2 max-h-64 overflow-y-auto"></div>
       </div>
     </section>
 
   </main>
 
-  <!-- 底部導覽列 -->
-  <nav class="fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-[#E5E0D8] z-40">
-    <div class="max-w-lg mx-auto grid grid-cols-4 h-16">
-      <button onclick="switchTab('itinerary')" id="nav-itinerary" class="flex flex-col items-center justify-center gap-0.5 sage-text font-bold">
-        <span class="text-xl">🗺️</span>
+  <!-- 底部導覽列（三欄均分置中 + Lucide 線條式 Icon） -->
+  <nav class="fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-[#E9D8DC] z-40">
+    <div class="max-w-lg mx-auto grid grid-cols-3 h-16">
+      <button onclick="switchTab('itinerary')" id="nav-itinerary" class="flex flex-col items-center justify-center gap-1 rose-deep-text font-bold transition-colors">
+        <i data-lucide="map-pin" class="w-5 h-5 stroke-[2.2]"></i>
         <span class="text-[11px]">行程導航</span>
       </button>
-      <button onclick="switchTab('info')" id="nav-info" class="flex flex-col items-center justify-center gap-0.5 text-[#8C857B]">
-        <span class="text-xl">🏨</span>
+      <button onclick="switchTab('info')" id="nav-info" class="flex flex-col items-center justify-center gap-1 text-[#A6959A] transition-colors">
+        <i data-lucide="building-2" class="w-5 h-5 stroke-[1.9]"></i>
         <span class="text-[11px]">飯店憑證</span>
       </button>
-      <button onclick="switchTab('phrases')" id="nav-phrases" class="flex flex-col items-center justify-center gap-0.5 text-[#8C857B]">
-        <span class="text-xl">💬</span>
-        <span class="text-[11px]">溝通字卡</span>
-      </button>
-      <button onclick="switchTab('expense')" id="nav-expense" class="flex flex-col items-center justify-center gap-0.5 text-[#8C857B]">
-        <span class="text-xl">💴</span>
+      <button onclick="switchTab('expense')" id="nav-expense" class="flex flex-col items-center justify-center gap-1 text-[#A6959A] transition-colors">
+        <i data-lucide="circle-dollar-sign" class="w-5 h-5 stroke-[1.9]"></i>
         <span class="text-[11px]">匯率記帳</span>
       </button>
     </div>
   </nav>
 
   <!-- 通用 Modal -->
-  <div id="modalBackdrop" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4" onclick="closeModal(event)">
-    <div id="modalContent" class="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl" onclick="event.stopPropagation()"></div>
+  <div id="modalBackdrop" class="fixed inset-0 bg-[#493D40]/40 z-50 hidden flex items-center justify-center p-4" onclick="closeModal(event)">
+    <div id="modalContent" class="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl border border-[#E9D8DC]" onclick="event.stopPropagation()"></div>
   </div>
 
   <script>
     // ==========================================
-    // 1. Supabase 連線資訊
+    // 1. Supabase 連線資訊（維持原有設定與資料結構）
     // ==========================================
     const SUPABASE_URL = 'https://ouuglogbofaanleefyzw.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_9a6NrZK5jiDqSeZN6uVk6g_Y9JQAGh9';
@@ -241,11 +231,11 @@
       const badge = document.getElementById('syncBadge');
       badge.textContent = text;
       if (status === 'ok') {
-        badge.className = "text-[11px] px-2.5 py-0.5 rounded-full sage-light sage-text font-bold";
+        badge.className = "text-[11px] px-2.5 py-0.5 rounded-full rose-light rose-deep-text font-bold";
       } else if (status === 'syncing') {
-        badge.className = "text-[11px] px-2.5 py-0.5 rounded-full milktea-light text-[#6E5D4F] font-bold";
+        badge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-[#F3E9EB] text-[#78686D] font-bold";
       } else {
-        badge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold";
+        badge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-[#EFE2E5] text-[#98636F] font-bold";
       }
     }
 
@@ -307,17 +297,34 @@
     }
 
     function switchTab(tabName) {
-      ['itinerary', 'info', 'phrases', 'expense'].forEach(t => {
+      ['itinerary', 'info', 'expense'].forEach(t => {
         document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tabName);
         const nav = document.getElementById(`nav-${t}`);
+        const svg = nav.querySelector('svg');
         if (t === tabName) {
-          nav.classList.add('sage-text', 'font-bold');
-          nav.classList.remove('text-[#8C857B]');
+          nav.classList.add('rose-deep-text', 'font-bold');
+          nav.classList.remove('text-[#A6959A]');
+          if (svg) svg.setAttribute('stroke-width', '2.2');
         } else {
-          nav.classList.remove('sage-text', 'font-bold');
-          nav.classList.add('text-[#8C857B]');
+          nav.classList.remove('rose-deep-text', 'font-bold');
+          nav.classList.add('text-[#A6959A]');
+          if (svg) svg.setAttribute('stroke-width', '1.9');
         }
       });
+    }
+
+    function parseDayButtonText(label) {
+      const match = label.match(/^(Day\s*\d+)\s*\(([^)\s]+)\s*([^)]*)\)$/i);
+      if (match) {
+        const dayLine = match[1];
+        const dateLine = match[3] ? `${match[2]} (${match[3]})` : match[2];
+        return { dayLine, dateLine };
+      }
+      const parts = label.split(' ');
+      if (parts.length >= 2) {
+        return { dayLine: parts[0], dateLine: parts.slice(1).join(' ') };
+      }
+      return { dayLine: label, dateLine: '' };
     }
 
     function renderAll() {
@@ -327,46 +334,69 @@
       document.getElementById('fxRateInput').value = state.fxRate;
       renderItinerary();
       renderInfos();
-      renderPhrases();
       renderExpenses();
+      if (window.lucide) lucide.createIcons();
     }
 
     function renderItinerary() {
       const dayTabs = document.getElementById('dayTabs');
-      dayTabs.innerHTML = state.days.map((d, idx) => `
-        <button onclick="selectDay(${idx})" class="px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition ${
-          idx === state.selectedDay ? 'sage-bg text-white shadow-sm' : 'bg-white text-[#6E685F] border border-[#E5E0D8]'
-        }">${d.label}</button>
-      `).join('');
+      dayTabs.style.gridTemplateColumns = `repeat(${Math.max(state.days.length, 1)}, minmax(0, 1fr))`;
+
+      dayTabs.innerHTML = state.days.map((d, idx) => {
+        const { dayLine, dateLine } = parseDayButtonText(d.label);
+        const isSelected = idx === state.selectedDay;
+        return `
+          <button onclick="selectDay(${idx})" class="py-2 px-1 rounded-xl border transition flex flex-col items-center justify-center leading-tight ${
+            isSelected
+              ? 'rose-bg text-white border-[#B7808B] shadow-sm'
+              : 'bg-white rose-deep-text border-[#E9D8DC] active:bg-[#F2E3E6]/50'
+          }">
+            <span class="text-xs font-bold">${dayLine}</span>
+            ${dateLine ? `<span class="text-[11px] mt-0.5 ${isSelected ? 'text-white/90' : 'text-[#98636F]'}">${dateLine}</span>` : ''}
+          </button>
+        `;
+      }).join('');
 
       const list = document.getElementById('itineraryList');
       const currentDay = state.days[state.selectedDay] || { items: [] };
       if (currentDay.items.length === 0) {
-        list.innerHTML = `<div class="card p-6 text-center text-sm text-[#8C857B]">這天還沒有安排行程，點擊下方按鈕新增吧！</div>`;
+        list.innerHTML = `<div class="card p-6 text-center text-sm text-[#78686D]">這天還沒有安排行程，點擊下方按鈕新增吧！</div>`;
         return;
       }
 
       list.innerHTML = currentDay.items.map((item, idx) => `
-        <div class="card p-4 space-y-2 relative">
+        <div class="card p-4 space-y-2.5 relative">
           <div class="flex items-start justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded-md milktea-light text-[#6E5D4F] font-bold text-xs">${item.time}</span>
-              ${item.tag ? `<span class="px-2 py-0.5 rounded-md sage-light sage-text font-medium text-xs">${item.tag}</span>` : ''}
+            <div class="flex items-center flex-wrap gap-1.5">
+              <span class="px-2.5 py-0.5 rounded-md rose-light rose-deep-text font-bold text-xs">${item.time}</span>
+              ${item.tag ? `<span class="px-2.5 py-0.5 rounded-md rose-light rose-deep-text font-medium text-xs">${item.tag}</span>` : ''}
             </div>
-            <button onclick="deleteItinerary(${idx})" class="text-xs text-[#B5AEA4] hover:text-red-500">刪除</button>
+            <div class="flex items-center gap-2.5 shrink-0">
+              <button onclick="openEditItineraryModal(${idx})" class="text-xs text-[#78686D] hover:text-[#98636F]">編輯</button>
+              <button onclick="deleteItinerary(${idx})" class="text-xs text-[#A6959A] hover:text-[#98636F]">刪除</button>
+            </div>
           </div>
-          <h3 class="font-bold text-base text-[#2D312E]">${item.title}</h3>
-          ${item.note ? `<p class="text-xs text-[#6E685F] leading-relaxed bg-[#FAF9F6] p-2.5 rounded-lg">${item.note}</p>` : ''}
+          <h3 class="font-bold text-base text-[#493D40]">${item.title}</h3>
+          ${item.transit ? `<div class="text-xs text-[#78686D] bg-[#FAF6F5] px-2.5 py-1.5 rounded-lg border border-[#E9D8DC]">🚃 ${item.transit}</div>` : ''}
+          ${item.note ? `<p class="text-xs text-[#78686D] leading-relaxed bg-[#FAF6F5] p-2.5 rounded-lg">${item.note}</p>` : ''}
+          ${item.guideImages && item.guideImages.length ? `
+            <div class="grid grid-cols-2 gap-2 pt-0.5">
+              ${item.guideImages.map(img => `<img src="${img}" alt="圖文導航" class="rounded-lg border border-[#E9D8DC] w-full h-24 object-cover" />`).join('')}
+            </div>
+          ` : ''}
           ${item.mapQuery ? `
-            <div class="pt-1">
+            <div class="pt-0.5">
               <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.mapQuery)}" target="_blank"
-                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg sage-light sage-text text-xs font-bold active:opacity-80">
-                📍 開啟 Google Maps 導航
+                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg rose-light rose-deep-text text-xs font-bold active:opacity-80">
+                <i data-lucide="navigation" class="w-3.5 h-3.5"></i>
+                <span>開啟 Google Maps 導航</span>
               </a>
             </div>
           ` : ''}
         </div>
       `).join('');
+
+      if (window.lucide) lucide.createIcons();
     }
 
     function selectDay(idx) {
@@ -383,21 +413,58 @@
 
     function openAddItineraryModal() {
       showModal(`
-        <h3 class="font-bold text-base">新增行程 (${state.days[state.selectedDay].label})</h3>
+        <h3 class="font-bold text-base text-[#493D40]">新增行程 (${state.days[state.selectedDay].label})</h3>
         <div class="space-y-3 text-sm">
           <div class="grid grid-cols-2 gap-2">
-            <input id="inTime" placeholder="時間 (如: 14:30)" class="px-3 py-2 border rounded-xl" />
-            <input id="inTag" placeholder="標籤 (如: 已預約)" class="px-3 py-2 border rounded-xl" />
+            <input id="inTime" placeholder="時間 (如: 14:30)" class="px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
+            <input id="inTag" placeholder="標籤 (如: 已預約)" class="px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
           </div>
-          <input id="inTitle" placeholder="地點或餐廳名稱 *" class="w-full px-3 py-2 border rounded-xl" />
-          <input id="inMap" placeholder="Google Maps 搜尋關鍵字 (選填)" class="w-full px-3 py-2 border rounded-xl" />
-          <textarea id="inNote" rows="2" placeholder="備註 / 訂位代號 / 親子提醒" class="w-full px-3 py-2 border rounded-xl"></textarea>
+          <input id="inTitle" placeholder="地點或餐廳名稱 *" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
+          <input id="inMap" placeholder="Google Maps 搜尋關鍵字 (選填)" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
+          <textarea id="inNote" rows="2" placeholder="備註 / 訂位代號 / 親子提醒" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]"></textarea>
           <div class="flex gap-2 pt-2">
-            <button onclick="forceCloseModal()" class="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-600 font-medium">取消</button>
-            <button onclick="saveNewItinerary()" class="flex-1 py-2.5 rounded-xl sage-bg text-white font-bold">儲存並同步</button>
+            <button onclick="forceCloseModal()" class="flex-1 py-2.5 rounded-xl bg-[#FAF6F5] text-[#78686D] font-medium border border-[#E9D8DC]">取消</button>
+            <button onclick="saveNewItinerary()" class="flex-1 py-2.5 rounded-xl rose-bg text-white font-bold">儲存並同步</button>
           </div>
         </div>
       `);
+    }
+
+    function openEditItineraryModal(idx) {
+      const item = state.days[state.selectedDay].items[idx];
+      showModal(`
+        <h3 class="font-bold text-base text-[#493D40]">編輯行程 (${state.days[state.selectedDay].label})</h3>
+        <div class="space-y-3 text-sm">
+          <div class="grid grid-cols-2 gap-2">
+            <input id="editInTime" value="${(item.time || '').replace(/"/g, '&quot;')}" placeholder="時間 (如: 14:30)" class="px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
+            <input id="editInTag" value="${(item.tag || '').replace(/"/g, '&quot;')}" placeholder="標籤 (如: 已預約)" class="px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
+          </div>
+          <input id="editInTitle" value="${(item.title || '').replace(/"/g, '&quot;')}" placeholder="地點或餐廳名稱 *" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
+          <input id="editInMap" value="${(item.mapQuery || '').replace(/"/g, '&quot;')}" placeholder="Google Maps 搜尋關鍵字 (選填)" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
+          <textarea id="editInNote" rows="2" placeholder="備註 / 訂位代號 / 親子提醒" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]">${item.note || ''}</textarea>
+          <div class="flex gap-2 pt-2">
+            <button onclick="forceCloseModal()" class="flex-1 py-2.5 rounded-xl bg-[#FAF6F5] text-[#78686D] font-medium border border-[#E9D8DC]">取消</button>
+            <button onclick="saveEditedItinerary(${idx})" class="flex-1 py-2.5 rounded-xl rose-bg text-white font-bold">更新並同步</button>
+          </div>
+        </div>
+      `);
+    }
+
+    async function saveEditedItinerary(idx) {
+      const title = document.getElementById('editInTitle').value.trim();
+      if (!title) return alert('請輸入名稱');
+      const existing = state.days[state.selectedDay].items[idx];
+      state.days[state.selectedDay].items[idx] = {
+        ...existing,
+        time: document.getElementById('editInTime').value.trim() || '彈性',
+        tag: document.getElementById('editInTag').value.trim(),
+        title,
+        mapQuery: document.getElementById('editInMap').value.trim() || title,
+        note: document.getElementById('editInNote').value.trim()
+      };
+      forceCloseModal();
+      renderItinerary();
+      await saveState();
     }
 
     async function saveNewItinerary() {
@@ -418,20 +485,27 @@
     function renderInfos() {
       const list = document.getElementById('infoList');
       list.innerHTML = state.infos.map((info, idx) => `
-        <div class="card p-4 space-y-2">
+        <div class="card p-4 space-y-2.5">
           <div class="flex justify-between items-center">
-            <span class="text-xs font-bold milktea-light text-[#6E5D4F] px-2 py-0.5 rounded">${info.category}</span>
-            <button onclick="deleteInfo(${idx})" class="text-xs text-[#B5AEA4]">刪除</button>
+            <span class="text-xs font-bold rose-light rose-deep-text px-2.5 py-0.5 rounded-md">${info.category}</span>
+            <button onclick="deleteInfo(${idx})" class="text-xs text-[#A6959A] hover:text-[#98636F]">刪除</button>
           </div>
-          <h3 class="font-bold text-base">${info.title}</h3>
-          <div class="p-2.5 rounded-xl bg-[#FAF9F6] border border-[#EAE6DF] font-mono text-sm select-all break-all">${info.copyText}</div>
-          ${info.subText ? `<p class="text-xs text-[#7A756E]">${info.subText}</p>` : ''}
+          <h3 class="font-bold text-base text-[#493D40]">${info.title}</h3>
+          <div class="p-2.5 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] font-mono text-sm text-[#493D40] select-all break-all">${info.copyText}</div>
+          ${info.subText ? `<p class="text-xs text-[#78686D]">${info.subText}</p>` : ''}
           <div class="flex gap-2 pt-1">
-            <button onclick="copyText('${info.copyText.replace(/'/g, "\\'")}')" class="flex-1 py-2 rounded-lg sage-light sage-text text-xs font-bold">📋 複製內容</button>
-            <button onclick="showBigText('${info.title.replace(/'/g, "\\'")}', '${info.copyText.replace(/'/g, "\\'")}')" class="flex-1 py-2 rounded-lg milktea-light text-[#5E5044] text-xs font-bold">🔍 大字顯示</button>
+            <button onclick="copyText('${info.copyText.replace(/'/g, "\\'")}')" class="flex-1 py-2 rounded-lg rose-light rose-deep-text text-xs font-bold inline-flex items-center justify-center gap-1">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span>複製內容</span>
+            </button>
+            <button onclick="showBigText('${info.title.replace(/'/g, "\\'")}', '${info.copyText.replace(/'/g, "\\'")}')" class="flex-1 py-2 rounded-lg bg-[#FAF6F5] border border-[#E9D8DC] rose-deep-text text-xs font-bold inline-flex items-center justify-center gap-1">
+              <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+              <span>大字顯示</span>
+            </button>
           </div>
         </div>
       `).join('');
+      if (window.lucide) lucide.createIcons();
     }
 
     function copyText(text) {
@@ -447,15 +521,15 @@
 
     function openAddInfoModal() {
       showModal(`
-        <h3 class="font-bold text-base">新增重要資訊 / 憑證</h3>
+        <h3 class="font-bold text-base text-[#493D40]">新增重要資訊 / 憑證</h3>
         <div class="space-y-3 text-sm">
-          <input id="infoCat" placeholder="分類 (如: 飯店 / 機票代號 / 訂位編號)" class="w-full px-3 py-2 border rounded-xl" />
-          <input id="infoTitle" placeholder="標題 (如: 華航去程訂位代號)" class="w-full px-3 py-2 border rounded-xl" />
-          <textarea id="infoCopy" rows="2" placeholder="主要內容 (地址、訂位編號、電話) *" class="w-full px-3 py-2 border rounded-xl"></textarea>
-          <input id="infoSub" placeholder="補充說明 (如: 起飛時間 / 航廈)" class="w-full px-3 py-2 border rounded-xl" />
+          <input id="infoCat" placeholder="分類 (如: 飯店 / 機票代號 / 訂位編號)" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
+          <input id="infoTitle" placeholder="標題 (如: 華航去程訂位代號)" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
+          <textarea id="infoCopy" rows="2" placeholder="主要內容 (地址、訂位編號、電話) *" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]"></textarea>
+          <input id="infoSub" placeholder="補充說明 (如: 起飛時間 / 航廈)" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
           <div class="flex gap-2 pt-2">
-            <button onclick="forceCloseModal()" class="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-600 font-medium">取消</button>
-            <button onclick="saveNewInfo()" class="flex-1 py-2.5 rounded-xl sage-bg text-white font-bold">儲存並同步</button>
+            <button onclick="forceCloseModal()" class="flex-1 py-2.5 rounded-xl bg-[#FAF6F5] text-[#78686D] font-medium border border-[#E9D8DC]">取消</button>
+            <button onclick="saveNewInfo()" class="flex-1 py-2.5 rounded-xl rose-bg text-white font-bold">儲存並同步</button>
           </div>
         </div>
       `);
@@ -472,51 +546,6 @@
       });
       forceCloseModal();
       renderInfos();
-      await saveState();
-    }
-
-    function renderPhrases() {
-      const list = document.getElementById('phraseList');
-      list.innerHTML = state.phrases.map((p, idx) => `
-        <div onclick="showBigText('${p.zh.replace(/'/g, "\\'")}', '${p.local.replace(/'/g, "\\'")}')" class="card p-4 active:scale-[0.99] transition cursor-pointer flex justify-between items-center gap-3">
-          <div class="space-y-1">
-            <div class="text-xs text-[#7A756E]">${p.zh}</div>
-            <div class="font-bold text-base text-[#2D312E]">${p.local}</div>
-          </div>
-          <button onclick="event.stopPropagation(); deletePhrase(${idx})" class="text-xs text-[#C5BEB5] px-2 py-1">✕</button>
-        </div>
-      `).join('');
-    }
-
-    async function deletePhrase(idx) {
-      state.phrases.splice(idx, 1);
-      renderPhrases();
-      await saveState();
-    }
-
-    function openAddPhraseModal() {
-      showModal(`
-        <h3 class="font-bold text-base">新增溝通字卡</h3>
-        <div class="space-y-3 text-sm">
-          <input id="pZh" placeholder="中文意思 (如: 不要加蔥)" class="w-full px-3 py-2 border rounded-xl" />
-          <textarea id="pLocal" rows="2" placeholder="當地語言 / 英文 (如: ネギ抜きでお願いします)" class="w-full px-3 py-2 border rounded-xl"></textarea>
-          <div class="flex gap-2 pt-2">
-            <button onclick="forceCloseModal()" class="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-600 font-medium">取消</button>
-            <button onclick="saveNewPhrase()" class="flex-1 py-2.5 rounded-xl sage-bg text-white font-bold">儲存並同步</button>
-          </div>
-        </div>
-      `);
-    }
-
-    async function saveNewPhrase() {
-      const local = document.getElementById('pLocal').value.trim();
-      if (!local) return alert('請輸入當地語言句子');
-      state.phrases.unshift({
-        zh: document.getElementById('pZh').value.trim() || '常用句子',
-        local
-      });
-      forceCloseModal();
-      renderPhrases();
       await saveState();
     }
 
@@ -573,18 +602,18 @@
 
       const list = document.getElementById('expenseList');
       if (state.expenses.length === 0) {
-        list.innerHTML = `<p class="text-xs text-center text-[#8C857B] py-4">尚無花費紀錄</p>`;
+        list.innerHTML = `<p class="text-xs text-center text-[#78686D] py-4">尚無花費紀錄</p>`;
         return;
       }
       list.innerHTML = state.expenses.map((e, idx) => `
         <div class="py-2.5 flex items-center justify-between text-sm">
           <div>
-            <div class="font-medium">${e.item} <span class="text-[11px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">${e.pay}</span></div>
-            <div class="text-[11px] text-[#8C857B]">${e.time} · ≈ NT$ ${Math.round(e.amount * state.fxRate).toLocaleString()}</div>
+            <div class="font-medium text-[#493D40]">${e.item} <span class="text-[11px] px-1.5 py-0.5 rounded rose-light rose-deep-text font-medium">${e.pay}</span></div>
+            <div class="text-[11px] text-[#78686D]">${e.time} · ≈ NT$ ${Math.round(e.amount * state.fxRate).toLocaleString()}</div>
           </div>
           <div class="flex items-center gap-3">
-            <span class="font-bold font-mono">${e.amount.toLocaleString()}</span>
-            <button onclick="deleteExpense(${idx})" class="text-xs text-[#C5BEB5]">✕</button>
+            <span class="font-bold font-mono text-[#493D40]">${e.amount.toLocaleString()}</span>
+            <button onclick="deleteExpense(${idx})" class="text-xs text-[#A6959A] hover:text-[#98636F]">✕</button>
           </div>
         </div>
       `).join('');
@@ -592,29 +621,29 @@
 
     function editTripHeader() {
       showModal(`
-        <h3 class="font-bold text-base">設定旅程基本資訊</h3>
+        <h3 class="font-bold text-base text-[#493D40]">設定旅程基本資訊</h3>
         <div class="space-y-3 text-sm">
           <div>
-            <label class="text-xs text-gray-500">旅程名稱</label>
-            <input id="editTitle" value="${state.tripTitle}" class="w-full px-3 py-2 border rounded-xl mt-1" />
+            <label class="text-xs text-[#78686D]">旅程名稱</label>
+            <input id="editTitle" value="${state.tripTitle}" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl mt-1 text-[#493D40]" />
           </div>
           <div>
-            <label class="text-xs text-gray-500">日期與副標題</label>
-            <input id="editDates" value="${state.tripDates}" class="w-full px-3 py-2 border rounded-xl mt-1" />
+            <label class="text-xs text-[#78686D]">日期與副標題</label>
+            <input id="editDates" value="${state.tripDates}" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl mt-1 text-[#493D40]" />
           </div>
           <div class="grid grid-cols-2 gap-2">
             <div>
-              <label class="text-xs text-gray-500">當地幣別代號</label>
-              <input id="editCurr" value="${state.currencyCode}" placeholder="JPY / SGD / THB" class="w-full px-3 py-2 border rounded-xl mt-1" />
+              <label class="text-xs text-[#78686D]">當地幣別代號</label>
+              <input id="editCurr" value="${state.currencyCode}" placeholder="JPY / SGD / THB" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl mt-1 text-[#493D40]" />
             </div>
             <div>
-              <label class="text-xs text-gray-500">對台幣匯率</label>
-              <input id="editRate" type="number" step="0.0001" value="${state.fxRate}" class="w-full px-3 py-2 border rounded-xl mt-1" />
+              <label class="text-xs text-[#78686D]">對台幣匯率</label>
+              <input id="editRate" type="number" step="0.0001" value="${state.fxRate}" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl mt-1 text-[#493D40]" />
             </div>
           </div>
           <div class="flex gap-2 pt-2">
-            <button onclick="forceCloseModal()" class="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-600 font-medium">取消</button>
-            <button onclick="saveTripHeader()" class="flex-1 py-2.5 rounded-xl sage-bg text-white font-bold">更新並同步</button>
+            <button onclick="forceCloseModal()" class="flex-1 py-2.5 rounded-xl bg-[#FAF6F5] text-[#78686D] font-medium border border-[#E9D8DC]">取消</button>
+            <button onclick="saveTripHeader()" class="flex-1 py-2.5 rounded-xl rose-bg text-white font-bold">更新並同步</button>
           </div>
         </div>
       `);
@@ -634,9 +663,9 @@
     function showBigText(sub, mainText) {
       showModal(`
         <div class="text-center space-y-4 py-4">
-          <p class="text-xs text-[#7A756E]">${sub}</p>
-          <p class="text-2xl font-bold leading-snug text-[#2D312E] select-all">${mainText}</p>
-          <button onclick="forceCloseModal()" class="w-full py-3 rounded-xl sage-bg text-white font-bold text-sm mt-4">關閉畫面</button>
+          <p class="text-xs text-[#78686D]">${sub}</p>
+          <p class="text-2xl font-bold leading-snug text-[#493D40] select-all">${mainText}</p>
+          <button onclick="forceCloseModal()" class="w-full py-3 rounded-xl rose-bg text-white font-bold text-sm mt-4">關閉畫面</button>
         </div>
       `);
     }
