@@ -32,19 +32,22 @@
 <body>
 
   <!-- 頂部標題列 -->
-  <header class="sticky top-0 z-30 bg-[#FAF6F5]/95 backdrop-blur-md border-b border-[#E9D8DC] px-4 py-3 flex items-center justify-between">
-    <div>
+  <header class="sticky top-0 z-30 bg-[#FAF6F5]/95 backdrop-blur-md border-b border-[#E9D8DC] px-4 py-3 flex items-center justify-between gap-2">
+    <div class="min-w-0">
       <div class="flex items-center gap-2">
-        <span id="tripTitle" class="font-bold text-lg text-[#493D40]">🇯🇵 東京親子自由行</span>
-        <button onclick="editTripHeader()" class="text-xs px-2.5 py-0.5 rounded-full bg-[#F2E3E6] text-[#98636F] font-medium">編輯</button>
+        <span id="tripTitle" class="font-bold text-lg text-[#493D40] truncate">🇯🇵 東京親子自由行</span>
+        <button onclick="editTripHeader()" class="shrink-0 text-xs px-2.5 py-0.5 rounded-full bg-[#F2E3E6] text-[#98636F] font-medium">編輯</button>
       </div>
-      <p id="tripDates" class="text-xs text-[#78686D] mt-0.5">2026/12/20 (日) – 12/23 (三) · 六本木</p>
+      <p id="tripDates" class="text-xs text-[#78686D] mt-0.5 truncate">2026/12/20 (日) – 12/23 (三) · 六本木</p>
     </div>
-    <div class="flex flex-col items-end gap-1">
+    <div class="flex flex-col items-end gap-1 shrink-0">
       <button onclick="pullFromCloud()" id="syncBadge" class="text-[11px] px-2.5 py-0.5 rounded-full rose-light rose-deep-text font-bold">
         ☁️ 讀取中...
       </button>
-      <button onclick="resetToDefault()" class="text-[11px] text-[#78686D] underline">重置預設</button>
+      <div class="flex items-center gap-2.5">
+        <button onclick="downloadOfflinePack()" id="offlineBtn" class="text-[11px] text-[#98636F] font-medium underline">📥 下載離線</button>
+        <button onclick="resetToDefault()" class="text-[11px] text-[#78686D] underline">重置</button>
+      </div>
     </div>
   </header>
 
@@ -54,10 +57,10 @@
     <!-- ==================== 分頁 1：行程與導航 ==================== -->
     <section id="tab-itinerary" class="space-y-4">
       <div class="grid grid-cols-4 gap-1.5" id="dayTabs"></div>
-      <div id="itineraryList" class="space-y-3"></div>
-      <button onclick="openAddItineraryModal()" class="w-full py-3 rounded-xl border border-dashed border-[#B7808B] bg-white/60 text-[#98636F] font-medium text-sm flex items-center justify-center gap-1.5 active:bg-[#F2E3E6]">
+      <div id="itineraryList" class="space-y-3.5"></div>
+      <button onclick="openItineraryModal()" class="w-full py-3.5 rounded-xl border border-dashed border-[#B7808B] bg-white/70 text-[#98636F] font-medium text-sm flex items-center justify-center gap-1.5 active:bg-[#F2E3E6]">
         <i data-lucide="plus" class="w-4 h-4"></i>
-        <span>新增這天的行程 / 餐廳</span>
+        <span>＋新增行程</span>
       </button>
     </section>
 
@@ -127,7 +130,7 @@
 
   </main>
 
-  <!-- 底部導覽列（三欄均分置中 + Lucide 線條式 Icon） -->
+  <!-- 底部導覽列 -->
   <nav class="fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-[#E9D8DC] z-40">
     <div class="max-w-lg mx-auto grid grid-cols-3 h-16">
       <button onclick="switchTab('itinerary')" id="nav-itinerary" class="flex flex-col items-center justify-center gap-1 rose-deep-text font-bold transition-colors">
@@ -146,20 +149,147 @@
   </nav>
 
   <!-- 通用 Modal -->
-  <div id="modalBackdrop" class="fixed inset-0 bg-[#493D40]/40 z-50 hidden flex items-center justify-center p-4" onclick="closeModal(event)">
-    <div id="modalContent" class="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl border border-[#E9D8DC]" onclick="event.stopPropagation()"></div>
+  <div id="modalBackdrop" class="fixed inset-0 bg-[#493D40]/45 z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4" onclick="closeModal(event)">
+    <div id="modalContent" class="bg-white rounded-t-2xl sm:rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-xl border border-[#E9D8DC]" onclick="event.stopPropagation()"></div>
+  </div>
+
+  <!-- 圖片全螢幕原比例預覽燈箱 -->
+  <div id="imageLightbox" class="fixed inset-0 bg-black/90 z-[60] hidden flex flex-col items-center justify-center p-3" onclick="closeLightbox()">
+    <div class="w-full max-w-lg flex justify-between items-center text-white pb-2 px-1">
+      <span id="lightboxCaption" class="text-xs text-white/85 truncate pr-3"></span>
+      <button onclick="closeLightbox()" class="px-3 py-1.5 rounded-full bg-white/20 text-white text-xs font-bold shrink-0">✕ 關閉</button>
+    </div>
+    <img id="lightboxImg" src="" alt="導航大圖" class="max-w-full max-h-[82vh] object-contain rounded-lg" onclick="event.stopPropagation()" />
   </div>
 
   <script>
     // ==========================================
-    // 1. Supabase 連線資訊（維持原有設定與資料結構）
+    // 1. Supabase 連線資訊
     // ==========================================
     const SUPABASE_URL = 'https://ouuglogbofaanleefyzw.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_9a6NrZK5jiDqSeZN6uVk6g_Y9JQAGh9';
     const TRIP_DOC_ID = 'current_trip';
+    const STORAGE_BUCKET = 'travel-guides';
 
     const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+    const TRIP_TYPES = ['航班', '交通', '住宿', '餐廳', '景點', '特色體驗', '其他'];
+
+    // ==========================================
+    // 2. IndexedDB 離線圖片與行程快取引擎
+    // ==========================================
+    const IDB_NAME = 'TravelPocketOfflineDB';
+    const IDB_STORE = 'offline_blobs';
+
+    function openOfflineDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveBlobToIDB(url, blob) {
+      try {
+        const db = await openOfflineDB();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).put(blob, url);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (e) {
+        console.warn('IDB 寫入略過:', e);
+      }
+    }
+
+    async function getBlobFromIDB(url) {
+      try {
+        const db = await openOfflineDB();
+        return new Promise((resolve) => {
+          const tx = db.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).get(url);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        });
+      } catch {
+        return null;
+      }
+    }
+
+    const offlineObjectUrlMap = {};
+
+    async function resolveOfflineImages() {
+      const imgs = document.querySelectorAll('img[data-src]');
+      for (const img of imgs) {
+        const remoteUrl = img.getAttribute('data-src');
+        if (!remoteUrl) continue;
+        if (offlineObjectUrlMap[remoteUrl]) {
+          img.src = offlineObjectUrlMap[remoteUrl];
+          continue;
+        }
+        const cachedBlob = await getBlobFromIDB(remoteUrl);
+        if (cachedBlob) {
+          const objUrl = URL.createObjectURL(cachedBlob);
+          offlineObjectUrlMap[remoteUrl] = objUrl;
+          img.src = objUrl;
+        } else {
+          img.src = remoteUrl;
+        }
+      }
+    }
+
+    async function downloadOfflinePack() {
+      const btn = document.getElementById('offlineBtn');
+      const origText = btn.textContent;
+      btn.textContent = '⏳ 下載中...';
+      try {
+        localStorage.setItem('travel_pocket_cache', JSON.stringify(state));
+        const urls = [];
+        state.days.forEach(d => {
+          (d.items || []).forEach(item => {
+            (item.steps || []).forEach(step => {
+              const stepImgs = Array.isArray(step.images) ? step.images : (step.imageUrl ? [step.imageUrl] : []);
+              stepImgs.forEach(u => {
+                if (u && u.startsWith('http')) urls.push(u);
+              });
+            });
+          });
+        });
+
+        let successCount = 0;
+        for (const url of [...new Set(urls)]) {
+          try {
+            const resp = await fetch(url);
+            if (resp.ok) {
+              const blob = await resp.blob();
+              await saveBlobToIDB(url, blob);
+              successCount++;
+            }
+          } catch (e) {
+            console.warn('圖片快取略過:', url, e);
+          }
+        }
+        await resolveOfflineImages();
+        btn.textContent = '✅ 已離線儲存';
+        alert(`離線行程包已更新！\n文字資料與 ${successCount} 張導航圖片已存入本機，無網路時也可開啟檢視。`);
+        setTimeout(() => { btn.textContent = '📥 已離線備份'; }, 2500);
+      } catch (err) {
+        console.error(err);
+        btn.textContent = origText;
+        alert('下載離線資料時發生錯誤，請確認網路連線後再試。');
+      }
+    }
+
+    // ==========================================
+    // 3. 預設資料與狀態管理
+    // ==========================================
     const DEFAULT_DATA = {
       tripTitle: "🇯🇵 東京親子自由行",
       tripDates: "2026/12/20 (日) – 12/23 (三) · 六本木",
@@ -170,27 +300,27 @@
         {
           label: "Day 1 (12/20 日)",
           items: [
-            { time: "15:00", title: "remm Roppongi (雷姆六本木飯店) Check-in", mapQuery: "remm Roppongi", tag: "住宿", note: "六本木站 4a 出口步行約 1 分鐘（推車走日比谷線電梯側）" },
-            { time: "晚餐", title: "梅丘壽司の美登利 銀座店", mapQuery: "Umegaoka Sushinomidori Ginzaten", tag: "已預約", note: "已預訂 Omakase 套餐，提前 10 分鐘抵達" }
+            { time: "15:00", categoryType: "住宿", title: "remm Roppongi (雷姆六本木飯店) Check-in", mapQuery: "remm Roppongi", tag: "住宿", note: "六本木站 4a 出口步行約 1 分鐘（推車走日比谷線電梯側）" },
+            { time: "18:30", categoryType: "餐廳", title: "梅丘壽司の美登利 銀座店", mapQuery: "Umegaoka Sushinomidori Ginzaten", tag: "已預約", note: "已預訂 Omakase 套餐，提前 10 分鐘抵達" }
           ]
         },
         {
           label: "Day 2 (12/21 一)",
           items: [
-            { time: "早午餐", title: "六本木飯店周邊早午餐", mapQuery: "Eggcellent Roppongi Hills", tag: "親子友善", note: "步行 5-6 分鐘內可達" },
-            { time: "晚餐", title: "淺草今半 (Asakusa Imahan) 壽喜燒", mapQuery: "Asakusa Imahan Kokusai Dori Honten", tag: "預約確認", note: "確認預約分店與時間" }
+            { time: "09:30", categoryType: "餐廳", title: "六本木飯店周邊早午餐", mapQuery: "Eggcellent Roppongi Hills", tag: "親子友善", note: "步行 5-6 分鐘內可達" },
+            { time: "18:00", categoryType: "餐廳", title: "淺草今半 (Asakusa Imahan) 壽喜燒", mapQuery: "Asakusa Imahan Kokusai Dori Honten", tag: "預約確認", note: "確認預約分店與時間" }
           ]
         },
         {
           label: "Day 3 (12/22 二)",
           items: [
-            { time: "上午", title: "六本木新城 / 麻布台之丘 散步", mapQuery: "Azabudai Hills", tag: "彈性行程", note: "室內外動線平緩，適合推車" }
+            { time: "10:00", categoryType: "景點", title: "六本木新城 / 麻布台之丘 散步", mapQuery: "Azabudai Hills", tag: "彈性行程", note: "室內外動線平緩，適合推車" }
           ]
         },
         {
           label: "Day 4 (12/23 三)",
           items: [
-            { time: "11:00", title: "飯店退房 & 前往機場", mapQuery: "remm Roppongi", tag: "返程", note: "檢查護照、退稅單與隨身物品" }
+            { time: "11:00", categoryType: "其他", title: "飯店退房 & 前往機場", mapQuery: "remm Roppongi", tag: "返程", note: "檢查護照、退稅單與隨身物品" }
           ]
         }
       ],
@@ -226,6 +356,7 @@
     };
 
     let state = JSON.parse(localStorage.getItem('travel_pocket_cache')) || JSON.parse(JSON.stringify(DEFAULT_DATA));
+    const expandedGuides = {};
 
     function setSyncStatus(status, text) {
       const badge = document.getElementById('syncBadge');
@@ -327,6 +458,87 @@
       return { dayLine: label, dateLine: '' };
     }
 
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function normalizeUrl(url) {
+      const trimmed = (url || '').trim();
+      if (!trimmed) return '';
+      if (/^https?:\/\//i.test(trimmed)) return trimmed;
+      return 'https://' + trimmed;
+    }
+
+    // ==========================================
+    // 4. 時間解析、自動排序與車程計算
+    // ==========================================
+    function parseTimeToMinutes(str) {
+      if (!str) return 9999;
+      const m = String(str).trim().match(/(\d{1,2})\s*[:：]\s*(\d{2})/);
+      if (m) {
+        const h = parseInt(m[1], 10);
+        const min = parseInt(m[2], 10);
+        if (h >= 0 && h <= 29 && min >= 0 && min <= 59) return h * 60 + min;
+      }
+      const s = String(str);
+      if (s.includes('早') || s.includes('晨')) return 500;
+      if (s.includes('午') || s.includes('中')) return 720;
+      if (s.includes('下午')) return 840;
+      if (s.includes('晚')) return 1080;
+      if (s.includes('夜') || s.includes('深夜')) return 1260;
+      return 9500;
+    }
+
+    function getItemStartMinutes(item) {
+      const candidate = (item.categoryType === '交通' && item.departTime) ? item.departTime : item.time;
+      return parseTimeToMinutes(candidate);
+    }
+
+    function autoSortCurrentDayItems(items) {
+      return items
+        .map((it, origIdx) => ({ it, origIdx }))
+        .sort((a, b) => {
+          const diff = getItemStartMinutes(a.it) - getItemStartMinutes(b.it);
+          return diff !== 0 ? diff : a.origIdx - b.origIdx;
+        })
+        .map(x => x.it);
+    }
+
+    function calcDurationText(startStr, endStr) {
+      if (!startStr || !endStr) return '';
+      const m1 = parseTimeToMinutes(startStr);
+      const m2 = parseTimeToMinutes(endStr);
+      if (m1 >= 9000 || m2 >= 9000) return '';
+      let diff = m2 - m1;
+      if (diff < 0) diff += 24 * 60;
+      if (diff === 0) return '';
+      const h = Math.floor(diff / 60);
+      const min = diff % 60;
+      if (h > 0 && min > 0) return `約 ${h} 小時 ${min} 分`;
+      if (h > 0) return `約 ${h} 小時`;
+      return `約 ${min} 分鐘`;
+    }
+
+    function buildNavLinkUrl(nav) {
+      const mode = nav.mode || 'search';
+      const dest = (nav.destination || '').trim();
+      const origin = (nav.origin || '').trim();
+      const travelMode = nav.travelMode || 'transit';
+      if (mode === 'directions' && origin && dest) {
+        return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(dest)}&travelmode=${travelMode}`;
+      }
+      const q = dest || origin || '';
+      return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+    }
+
+    // ==========================================
+    // 5. 渲染行程列表
+    // ==========================================
     function renderAll() {
       document.getElementById('tripTitle').textContent = state.tripTitle;
       document.getElementById('tripDates').textContent = state.tripDates;
@@ -336,6 +548,12 @@
       renderInfos();
       renderExpenses();
       if (window.lucide) lucide.createIcons();
+    }
+
+    function toggleGuideSteps(dayIdx, itemIdx) {
+      const key = `${dayIdx}_${itemIdx}`;
+      expandedGuides[key] = !expandedGuides[key];
+      renderItinerary();
     }
 
     function renderItinerary() {
@@ -351,52 +569,191 @@
               ? 'rose-bg text-white border-[#B7808B] shadow-sm'
               : 'bg-white rose-deep-text border-[#E9D8DC] active:bg-[#F2E3E6]/50'
           }">
-            <span class="text-xs font-bold">${dayLine}</span>
-            ${dateLine ? `<span class="text-[11px] mt-0.5 ${isSelected ? 'text-white/90' : 'text-[#98636F]'}">${dateLine}</span>` : ''}
+            <span class="text-xs font-bold">${escapeHtml(dayLine)}</span>
+            ${dateLine ? `<span class="text-[11px] mt-0.5 ${isSelected ? 'text-white/90' : 'text-[#98636F]'}">${escapeHtml(dateLine)}</span>` : ''}
           </button>
         `;
       }).join('');
 
       const list = document.getElementById('itineraryList');
       const currentDay = state.days[state.selectedDay] || { items: [] };
-      if (currentDay.items.length === 0) {
+      const items = currentDay.items || [];
+
+      if (items.length === 0) {
         list.innerHTML = `<div class="card p-6 text-center text-sm text-[#78686D]">這天還沒有安排行程，點擊下方按鈕新增吧！</div>`;
         return;
       }
 
-      list.innerHTML = currentDay.items.map((item, idx) => `
-        <div class="card p-4 space-y-2.5 relative">
+      list.innerHTML = items.map((item, idx) => {
+        const catType = item.categoryType || (item.type === 'transit' ? '交通' : '景點');
+        const isTransit = catType === '交通';
+        const steps = Array.isArray(item.steps) ? item.steps : [];
+        const navLinks = Array.isArray(item.navLinks) ? item.navLinks : [];
+        const legacyNav = (!navLinks.length && item.mapQuery)
+          ? [{ name: '開啟 Google Maps 導航', mode: 'search', destination: item.mapQuery }]
+          : [];
+        const allNavs = [...navLinks, ...legacyNav];
+
+        const guideKey = `${state.selectedDay}_${idx}`;
+        const isGuideOpen = !!expandedGuides[guideKey];
+
+        // 交通專屬欄位（全部選填，有填才顯示）
+        const durationStr = isTransit ? calcDurationText(item.departTime, item.arriveTime) : '';
+        const hasLeftRight = isTransit && (item.origin || item.destination || item.departTime || item.arriveTime);
+        const transitMeta = isTransit ? [
+          { label: '交通工具', val: item.vehicle },
+          { label: '車次', val: item.trainCode },
+          { label: '備用班次', val: item.backupTrain },
+          { label: '乘車地點', val: item.boardingSpot },
+          { label: '下車出口', val: item.exitInfo },
+          { label: '購票狀態', val: item.ticketStatus }
+        ].filter(f => f.val && String(f.val).trim() !== '') : [];
+
+        const badgeTime = isTransit && item.departTime
+          ? (item.arriveTime ? `${item.departTime} – ${item.arriveTime}` : item.departTime)
+          : (item.time || '彈性');
+
+        return `
+        <div class="card p-4 space-y-3 relative">
+          <!-- 頂部標籤與排序/編輯/刪除 -->
           <div class="flex items-start justify-between gap-2">
             <div class="flex items-center flex-wrap gap-1.5">
-              <span class="px-2.5 py-0.5 rounded-md rose-light rose-deep-text font-bold text-xs">${item.time}</span>
-              ${item.tag ? `<span class="px-2.5 py-0.5 rounded-md rose-light rose-deep-text font-medium text-xs">${item.tag}</span>` : ''}
+              <span class="px-2.5 py-0.5 rounded-md rose-light rose-deep-text font-bold text-xs">${escapeHtml(badgeTime)}</span>
+              <span class="px-2.5 py-0.5 rounded-md rose-light rose-deep-text font-medium text-xs">${escapeHtml(catType)}</span>
+              ${item.tag ? `<span class="px-2.5 py-0.5 rounded-md rose-light rose-deep-text font-medium text-xs">${escapeHtml(item.tag)}</span>` : ''}
             </div>
-            <div class="flex items-center gap-2.5 shrink-0">
-              <button onclick="openEditItineraryModal(${idx})" class="text-xs text-[#78686D] hover:text-[#98636F]">編輯</button>
-              <button onclick="deleteItinerary(${idx})" class="text-xs text-[#A6959A] hover:text-[#98636F]">刪除</button>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="moveItineraryItem(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="上移" class="p-1 rounded bg-[#FAF6F5] text-[#78686D] disabled:opacity-30 active:bg-[#F2E3E6]">
+                <i data-lucide="chevron-up" class="w-3.5 h-3.5"></i>
+              </button>
+              <button onclick="moveItineraryItem(${idx}, 1)" ${idx === items.length - 1 ? 'disabled' : ''} title="下移" class="p-1 rounded bg-[#FAF6F5] text-[#78686D] disabled:opacity-30 active:bg-[#F2E3E6]">
+                <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+              </button>
+              <button onclick="openItineraryModal(${idx})" class="text-xs text-[#78686D] hover:text-[#98636F] px-1">編輯</button>
+              <button onclick="deleteItinerary(${idx})" class="text-xs text-[#A6959A] hover:text-[#98636F] px-0.5">刪除</button>
             </div>
           </div>
-          <h3 class="font-bold text-base text-[#493D40]">${item.title}</h3>
-          ${item.transit ? `<div class="text-xs text-[#78686D] bg-[#FAF6F5] px-2.5 py-1.5 rounded-lg border border-[#E9D8DC]">🚃 ${item.transit}</div>` : ''}
-          ${item.note ? `<p class="text-xs text-[#78686D] leading-relaxed bg-[#FAF6F5] p-2.5 rounded-lg">${item.note}</p>` : ''}
-          ${item.guideImages && item.guideImages.length ? `
-            <div class="grid grid-cols-2 gap-2 pt-0.5">
-              ${item.guideImages.map(img => `<img src="${img}" alt="圖文導航" class="rounded-lg border border-[#E9D8DC] w-full h-24 object-cover" />`).join('')}
+
+          <!-- 標題 -->
+          <h3 class="font-bold text-base text-[#493D40] leading-snug">${escapeHtml(item.title)}</h3>
+
+          <!-- 交通卡片：左右排列出發與抵達，中間箭頭與車程時間 -->
+          ${hasLeftRight ? `
+            <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2.5">
+              <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                <div class="text-left min-w-0">
+                  ${item.departTime ? `<div class="text-xs font-bold rose-deep-text">${escapeHtml(item.departTime)}</div>` : ''}
+                  <div class="text-sm font-bold text-[#493D40] break-words">${escapeHtml(item.origin || '出發地未填')}</div>
+                </div>
+                <div class="flex flex-col items-center justify-center px-1 shrink-0">
+                  <span class="text-[#98636F] font-bold text-sm leading-none">➔</span>
+                  ${durationStr ? `<span class="text-[10px] text-[#78686D] mt-1 whitespace-nowrap bg-white px-1.5 py-0.5 rounded border border-[#E9D8DC]">${escapeHtml(durationStr)}</span>` : ''}
+                </div>
+                <div class="text-right min-w-0">
+                  ${item.arriveTime ? `<div class="text-xs font-bold rose-deep-text">${escapeHtml(item.arriveTime)}</div>` : ''}
+                  <div class="text-sm font-bold text-[#493D40] break-words">${escapeHtml(item.destination || '抵達地未填')}</div>
+                </div>
+              </div>
+
+              ${transitMeta.length > 0 ? `
+                <div class="grid grid-cols-2 gap-x-3 gap-y-1.5 pt-2 border-t border-[#E9D8DC] text-xs">
+                  ${transitMeta.map(m => `
+                    <div class="${['乘車地點', '下車出口', '備用班次'].includes(m.label) ? 'col-span-2' : ''}">
+                      <span class="text-[#78686D] text-[11px]">${m.label}：</span>
+                      <span class="font-medium text-[#493D40]">${escapeHtml(m.val)}</span>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+
+              ${item.ticketUrl ? `
+                <div class="pt-1">
+                  <a href="${escapeHtml(normalizeUrl(item.ticketUrl))}" target="_blank" rel="noopener noreferrer"
+                     class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg rose-light rose-deep-text text-xs font-bold">
+                    <i data-lucide="ticket" class="w-3.5 h-3.5"></i>
+                    <span>開啟購票網頁</span>
+                  </a>
+                </div>
+              ` : ''}
             </div>
           ` : ''}
-          ${item.mapQuery ? `
-            <div class="pt-0.5">
-              <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.mapQuery)}" target="_blank"
-                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg rose-light rose-deep-text text-xs font-bold active:opacity-80">
-                <i data-lucide="navigation" class="w-3.5 h-3.5"></i>
-                <span>開啟 Google Maps 導航</span>
-              </a>
+
+          <!-- 注意事項 / 備註 -->
+          ${item.note ? `<p class="text-xs text-[#78686D] leading-relaxed bg-[#FAF6F5] p-2.5 rounded-lg border border-[#E9D8DC]/60 whitespace-pre-line">${escapeHtml(item.note)}</p>` : ''}
+
+          <!-- 多組自訂 Google Maps 導航按鈕 -->
+          ${allNavs.length > 0 ? `
+            <div class="flex flex-wrap gap-1.5 pt-0.5">
+              ${allNavs.map(nav => `
+                <a href="${escapeHtml(buildNavLinkUrl(nav))}" target="_blank" rel="noopener noreferrer"
+                   class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl rose-light rose-deep-text text-xs font-bold active:opacity-80">
+                  <i data-lucide="navigation" class="w-3.5 h-3.5 shrink-0"></i>
+                  <span>${escapeHtml(nav.name || 'Google Maps 導航')}</span>
+                </a>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          <!-- 圖文導航（所有行程類型皆可用，預設收合） -->
+          ${steps.length > 0 ? `
+            <div class="pt-1.5 border-t border-[#E9D8DC]">
+              <button type="button" onclick="toggleGuideSteps(${state.selectedDay}, ${idx})"
+                      class="w-full py-2.5 px-3 rounded-xl rose-light rose-deep-text text-xs font-bold flex items-center justify-between active:opacity-85">
+                <span class="inline-flex items-center gap-1.5">
+                  <i data-lucide="map" class="w-4 h-4"></i>
+                  <span>圖文導航（${steps.length} 個步驟）</span>
+                </span>
+                <span class="inline-flex items-center gap-1 text-[11px]">
+                  <span>${isGuideOpen ? '收合' : '展開'}</span>
+                  <i data-lucide="${isGuideOpen ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
+                </span>
+              </button>
+
+              ${isGuideOpen ? `
+                <div class="mt-2.5 space-y-3">
+                  ${steps.map((st, sIdx) => {
+                    const stepImgs = Array.isArray(st.images) && st.images.length
+                      ? st.images
+                      : (st.imageUrl ? [st.imageUrl] : []);
+                    return `
+                    <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2.5">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="px-2.5 py-0.5 rounded-md rose-bg text-white font-bold text-[11px]">STEP ${sIdx + 1}</span>
+                        ${st.mapUrl ? `
+                          <a href="${escapeHtml(normalizeUrl(st.mapUrl))}" target="_blank" rel="noopener noreferrer"
+                             class="text-[11px] rose-deep-text font-bold inline-flex items-center gap-1 underline">
+                            <i data-lucide="map-pin" class="w-3 h-3"></i>
+                            <span>導航連結</span>
+                          </a>
+                        ` : ''}
+                      </div>
+                      ${st.title ? `<div class="font-bold text-sm text-[#493D40]">${escapeHtml(st.title)}</div>` : ''}
+                      ${stepImgs.length > 0 ? `
+                        <div class="space-y-2">
+                          ${stepImgs.map((imgUrl, imgI) => `
+                            <div class="rounded-lg overflow-hidden border border-[#E9D8DC] bg-white">
+                              <img data-src="${escapeHtml(imgUrl)}" src="${escapeHtml(imgUrl)}" alt="STEP ${sIdx + 1} 圖 ${imgI + 1}"
+                                   onclick="openLightbox(this.src, 'STEP ${sIdx + 1}${st.title ? ' · ' + escapeHtml(st.title) : ''}')"
+                                   class="w-full h-auto object-contain mx-auto cursor-zoom-in block" />
+                              <div class="text-[10px] text-center text-[#78686D] py-1 bg-white border-t border-[#E9D8DC]/60">點擊圖片可放大查看</div>
+                            </div>
+                          `).join('')}
+                        </div>
+                      ` : ''}
+                      ${st.text ? `<p class="text-xs text-[#493D40] leading-relaxed whitespace-pre-line">${escapeHtml(st.text)}</p>` : ''}
+                    </div>
+                  `;
+                  }).join('')}
+                </div>
+              ` : ''}
             </div>
           ` : ''}
         </div>
-      `).join('');
+        `;
+      }).join('');
 
       if (window.lucide) lucide.createIcons();
+      resolveOfflineImages();
     }
 
     function selectDay(idx) {
@@ -405,94 +762,454 @@
       renderItinerary();
     }
 
+    async function moveItineraryItem(idx, dir) {
+      const items = state.days[state.selectedDay].items;
+      const target = idx + dir;
+      if (target < 0 || target >= items.length) return;
+      const temp = items[idx];
+      items[idx] = items[target];
+      items[target] = temp;
+      renderItinerary();
+      await saveState();
+    }
+
     async function deleteItinerary(idx) {
+      if (!confirm('確定要刪除這筆行程嗎？')) return;
       state.days[state.selectedDay].items.splice(idx, 1);
       renderItinerary();
       await saveState();
     }
 
-    function openAddItineraryModal() {
+    // ==========================================
+    // 6. 行程新增／編輯 Modal
+    // ==========================================
+    let editingIndex = null;
+    let draftCategoryType = '景點';
+    let draftNavLinks = [];
+    let draftSteps = [];
+
+    function openItineraryModal(idx = null) {
+      editingIndex = idx;
+      const isEdit = idx !== null;
+      const item = isEdit ? JSON.parse(JSON.stringify(state.days[state.selectedDay].items[idx])) : {};
+      draftCategoryType = item.categoryType || (item.type === 'transit' ? '交通' : '景點');
+
+      if (Array.isArray(item.navLinks) && item.navLinks.length > 0) {
+        draftNavLinks = item.navLinks;
+      } else if (item.mapQuery) {
+        draftNavLinks = [{ name: '開啟 Google Maps 導航', mode: 'search', origin: '', destination: item.mapQuery, travelMode: 'transit' }];
+      } else {
+        draftNavLinks = [];
+      }
+
+      draftSteps = Array.isArray(item.steps) ? item.steps.map(s => ({
+        title: s.title || '',
+        images: Array.isArray(s.images) ? s.images : (s.imageUrl ? [s.imageUrl] : []),
+        text: s.text || '',
+        mapUrl: s.mapUrl || ''
+      })) : [];
+
       showModal(`
-        <h3 class="font-bold text-base text-[#493D40]">新增行程 (${state.days[state.selectedDay].label})</h3>
+        <div class="flex items-center justify-between pb-2 border-b border-[#E9D8DC]">
+          <h3 class="font-bold text-base text-[#493D40]">${isEdit ? '編輯行程' : '新增行程'} (${escapeHtml(state.days[state.selectedDay].label)})</h3>
+          <button type="button" onclick="forceCloseModal()" class="text-[#78686D] p-1">✕</button>
+        </div>
+
         <div class="space-y-3 text-sm">
-          <div class="grid grid-cols-2 gap-2">
-            <input id="inTime" placeholder="時間 (如: 14:30)" class="px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
-            <input id="inTag" placeholder="標籤 (如: 已預約)" class="px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
+          <!-- 行程類型選擇 -->
+          <div>
+            <label class="text-xs font-bold text-[#493D40] block mb-1.5">行程類型</label>
+            <div class="flex flex-wrap gap-1.5" id="typeChipsBox">
+              ${TRIP_TYPES.map(tp => `
+                <button type="button" data-type="${tp}" onclick="selectCategoryType('${tp}')"
+                        class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                          draftCategoryType === tp
+                            ? 'rose-bg text-white border-[#B7808B]'
+                            : 'bg-white rose-deep-text border-[#E9D8DC]'
+                        }">${tp}</button>
+              `).join('')}
+            </div>
           </div>
-          <input id="inTitle" placeholder="地點或餐廳名稱 *" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
-          <input id="inMap" placeholder="Google Maps 搜尋關鍵字 (選填)" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
-          <textarea id="inNote" rows="2" placeholder="備註 / 訂位代號 / 親子提醒" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]"></textarea>
-          <div class="flex gap-2 pt-2">
-            <button onclick="forceCloseModal()" class="flex-1 py-2.5 rounded-xl bg-[#FAF6F5] text-[#78686D] font-medium border border-[#E9D8DC]">取消</button>
-            <button onclick="saveNewItinerary()" class="flex-1 py-2.5 rounded-xl rose-bg text-white font-bold">儲存並同步</button>
+
+          <!-- 通用欄位 -->
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[11px] text-[#78686D]">開始時間 / 時段</label>
+              <input id="fTime" value="${escapeHtml(item.time || '')}" placeholder="如: 09:30 或 晚餐" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40] mt-0.5" />
+            </div>
+            <div>
+              <label class="text-[11px] text-[#78686D]">標籤 (選填)</label>
+              <input id="fTag" value="${escapeHtml(item.tag || '')}" placeholder="如: 已預約 / 親子" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40] mt-0.5" />
+            </div>
+          </div>
+
+          <div>
+            <label class="text-[11px] text-[#78686D]" id="fTitleLabel">${draftCategoryType === '交通' ? '交通名稱 *' : '行程名稱 *'}</label>
+            <input id="fTitle" value="${escapeHtml(item.title || '')}" placeholder="${draftCategoryType === '交通' ? '如: 成田特快 N\'EX 前往東京' : '如: 淺草寺 / 梅丘壽司美登利'}" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40] mt-0.5" />
+          </div>
+
+          <!-- 交通專屬欄位（僅當選擇「交通」時顯示，全部選填） -->
+          <div id="transitEditorBox" class="${draftCategoryType === '交通' ? '' : 'hidden'} p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2.5">
+            <div class="text-xs font-bold rose-deep-text">🚆 交通資訊（所有欄位皆可選填，未填不顯示）</div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-[11px] text-[#78686D]">出發地點</label>
+                <input id="fOrigin" value="${escapeHtml(item.origin || '')}" placeholder="如: 成田機場第2航廈" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
+              </div>
+              <div>
+                <label class="text-[11px] text-[#78686D]">抵達地點</label>
+                <input id="fDestination" value="${escapeHtml(item.destination || '')}" placeholder="如: 東京站 / 六本木" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-[11px] text-[#78686D]">出發時間</label>
+                <input id="fDepartTime" value="${escapeHtml(item.departTime || '')}" placeholder="如: 14:44" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
+              </div>
+              <div>
+                <label class="text-[11px] text-[#78686D]">抵達時間</label>
+                <input id="fArriveTime" value="${escapeHtml(item.arriveTime || '')}" placeholder="如: 15:38" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-[11px] text-[#78686D]">交通工具</label>
+                <input id="fVehicle" value="${escapeHtml(item.vehicle || '')}" placeholder="如: JR特急 / 地鐵 / 計程車" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
+              </div>
+              <div>
+                <label class="text-[11px] text-[#78686D]">車次</label>
+                <input id="fTrainCode" value="${escapeHtml(item.trainCode || '')}" placeholder="如: N'EX 28號" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
+              </div>
+            </div>
+            <div>
+              <label class="text-[11px] text-[#78686D]">備用班次</label>
+              <input id="fBackupTrain" value="${escapeHtml(item.backupTrain || '')}" placeholder="如: 下一班 15:14 N'EX 30號" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
+            </div>
+            <div>
+              <label class="text-[11px] text-[#78686D]">乘車地點</label>
+              <input id="fBoardingSpot" value="${escapeHtml(item.boardingSpot || '')}" placeholder="如: B1 JR 東日本旅行服務中心旁月台" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
+            </div>
+            <div>
+              <label class="text-[11px] text-[#78686D]">下車出口</label>
+              <input id="fExitInfo" value="${escapeHtml(item.exitInfo || '')}" placeholder="如: 八重洲南口 / 4a出口電梯" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-[11px] text-[#78686D]">購票狀態</label>
+                <input id="fTicketStatus" value="${escapeHtml(item.ticketStatus || '')}" placeholder="如: 已劃位 / 刷西瓜卡" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
+              </div>
+              <div>
+                <label class="text-[11px] text-[#78686D]">購票網址</label>
+                <input id="fTicketUrl" value="${escapeHtml(item.ticketUrl || '')}" placeholder="https://..." class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
+              </div>
+            </div>
+          </div>
+
+          <!-- 注意事項 -->
+          <div>
+            <label class="text-[11px] text-[#78686D]">注意事項 (選填)</label>
+            <textarea id="fNote" rows="2" placeholder="輸入注意事項、訂位代號或親子提醒..." class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40] mt-0.5">${escapeHtml(item.note || '')}</textarea>
+          </div>
+
+          <!-- 多組自訂 Google Maps 導航連結 -->
+          <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold rose-deep-text">🗺️ Google Maps 導航連結</span>
+              <button type="button" onclick="addDraftNavLink()" class="text-xs px-2.5 py-1 rounded-lg rose-light rose-deep-text font-bold">＋ 新增導航</button>
+            </div>
+            <div id="draftNavsContainer" class="space-y-2"></div>
+          </div>
+
+          <!-- 圖文導航步驟（支援多圖、純圖/純文/圖文並用、排序、編輯、刪除） -->
+          <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold rose-deep-text">📸 圖文導航步驟</span>
+              <button type="button" onclick="addDraftStep()" class="text-xs px-2.5 py-1 rounded-lg rose-bg text-white font-bold">＋ 新增步驟</button>
+            </div>
+            <div id="draftStepsContainer" class="space-y-2.5"></div>
+          </div>
+
+          <div class="flex gap-2 pt-2 sticky bottom-0 bg-white pb-1">
+            <button type="button" onclick="forceCloseModal()" class="flex-1 py-3 rounded-xl bg-[#FAF6F5] text-[#78686D] font-medium border border-[#E9D8DC]">取消</button>
+            <button type="button" onclick="saveItineraryForm()" class="flex-1 py-3 rounded-xl rose-bg text-white font-bold">儲存並同步</button>
           </div>
         </div>
       `);
+
+      renderDraftNavs();
+      renderDraftSteps();
     }
 
-    function openEditItineraryModal(idx) {
-      const item = state.days[state.selectedDay].items[idx];
-      showModal(`
-        <h3 class="font-bold text-base text-[#493D40]">編輯行程 (${state.days[state.selectedDay].label})</h3>
-        <div class="space-y-3 text-sm">
-          <div class="grid grid-cols-2 gap-2">
-            <input id="editInTime" value="${(item.time || '').replace(/"/g, '&quot;')}" placeholder="時間 (如: 14:30)" class="px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
-            <input id="editInTag" value="${(item.tag || '').replace(/"/g, '&quot;')}" placeholder="標籤 (如: 已預約)" class="px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
-          </div>
-          <input id="editInTitle" value="${(item.title || '').replace(/"/g, '&quot;')}" placeholder="地點或餐廳名稱 *" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
-          <input id="editInMap" value="${(item.mapQuery || '').replace(/"/g, '&quot;')}" placeholder="Google Maps 搜尋關鍵字 (選填)" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
-          <textarea id="editInNote" rows="2" placeholder="備註 / 訂位代號 / 親子提醒" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]">${item.note || ''}</textarea>
-          <div class="flex gap-2 pt-2">
-            <button onclick="forceCloseModal()" class="flex-1 py-2.5 rounded-xl bg-[#FAF6F5] text-[#78686D] font-medium border border-[#E9D8DC]">取消</button>
-            <button onclick="saveEditedItinerary(${idx})" class="flex-1 py-2.5 rounded-xl rose-bg text-white font-bold">更新並同步</button>
-          </div>
-        </div>
-      `);
-    }
-
-    async function saveEditedItinerary(idx) {
-      const title = document.getElementById('editInTitle').value.trim();
-      if (!title) return alert('請輸入名稱');
-      const existing = state.days[state.selectedDay].items[idx];
-      state.days[state.selectedDay].items[idx] = {
-        ...existing,
-        time: document.getElementById('editInTime').value.trim() || '彈性',
-        tag: document.getElementById('editInTag').value.trim(),
-        title,
-        mapQuery: document.getElementById('editInMap').value.trim() || title,
-        note: document.getElementById('editInNote').value.trim()
-      };
-      forceCloseModal();
-      renderItinerary();
-      await saveState();
-    }
-
-    async function saveNewItinerary() {
-      const title = document.getElementById('inTitle').value.trim();
-      if (!title) return alert('請輸入名稱');
-      state.days[state.selectedDay].items.push({
-        time: document.getElementById('inTime').value.trim() || '彈性',
-        tag: document.getElementById('inTag').value.trim(),
-        title,
-        mapQuery: document.getElementById('inMap').value.trim() || title,
-        note: document.getElementById('inNote').value.trim()
+    function selectCategoryType(tp) {
+      draftCategoryType = tp;
+      document.querySelectorAll('#typeChipsBox button').forEach(btn => {
+        const active = btn.getAttribute('data-type') === tp;
+        btn.className = `px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+          active ? 'rose-bg text-white border-[#B7808B]' : 'bg-white rose-deep-text border-[#E9D8DC]'
+        }`;
       });
+      const box = document.getElementById('transitEditorBox');
+      if (box) box.classList.toggle('hidden', tp !== '交通');
+      const titleLabel = document.getElementById('fTitleLabel');
+      if (titleLabel) titleLabel.textContent = tp === '交通' ? '交通名稱 *' : '行程名稱 *';
+    }
+
+    // --- 導航連結編輯 ---
+    function addDraftNavLink() {
+      draftNavLinks.push({ name: '', mode: 'search', origin: '', destination: '', travelMode: 'transit' });
+      renderDraftNavs();
+    }
+    function removeDraftNavLink(i) {
+      draftNavLinks.splice(i, 1);
+      renderDraftNavs();
+    }
+    function renderDraftNavs() {
+      const container = document.getElementById('draftNavsContainer');
+      if (!container) return;
+      if (draftNavLinks.length === 0) {
+        container.innerHTML = `<p class="text-[11px] text-[#78686D]">可新增「前往乘車地點」、「前往飯店」或「開啟轉乘路線」。</p>`;
+        return;
+      }
+      container.innerHTML = draftNavLinks.map((nav, i) => `
+        <div class="p-2.5 rounded-xl bg-white border border-[#E9D8DC] space-y-1.5">
+          <div class="flex gap-1.5 items-center">
+            <input value="${escapeHtml(nav.name)}" oninput="draftNavLinks[${i}].name = this.value" placeholder="按鈕名稱 (如 前往乘車地點)" class="flex-1 px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs" />
+            <select onchange="draftNavLinks[${i}].mode = this.value; renderDraftNavs();" class="px-2 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white">
+              <option value="search" ${nav.mode !== 'directions' ? 'selected' : ''}>地點搜尋</option>
+              <option value="directions" ${nav.mode === 'directions' ? 'selected' : ''}>起點→終點路線</option>
+            </select>
+            <button type="button" onclick="removeDraftNavLink(${i})" class="text-xs text-[#98636F] px-1">✕</button>
+          </div>
+          ${nav.mode === 'directions' ? `
+            <div class="grid grid-cols-2 gap-1.5">
+              <input value="${escapeHtml(nav.origin)}" oninput="draftNavLinks[${i}].origin = this.value" placeholder="起點" class="px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs" />
+              <input value="${escapeHtml(nav.destination)}" oninput="draftNavLinks[${i}].destination = this.value" placeholder="終點" class="px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs" />
+            </div>
+            <select onchange="draftNavLinks[${i}].travelMode = this.value" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white">
+              <option value="transit" ${nav.travelMode === 'transit' ? 'selected' : ''}>🚃 大眾運輸</option>
+              <option value="walking" ${nav.travelMode === 'walking' ? 'selected' : ''}>🚶 步行</option>
+              <option value="driving" ${nav.travelMode === 'driving' ? 'selected' : ''}>🚗 開車</option>
+            </select>
+          ` : `
+            <input value="${escapeHtml(nav.destination)}" oninput="draftNavLinks[${i}].destination = this.value" placeholder="輸入地點或關鍵字" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs" />
+          `}
+        </div>
+      `).join('');
+    }
+
+    // --- 圖文導航步驟編輯（支援多張圖片上傳） ---
+    function addDraftStep() {
+      draftSteps.push({ title: '', images: [], text: '', mapUrl: '' });
+      renderDraftSteps();
+    }
+    function removeDraftStep(i) {
+      draftSteps.splice(i, 1);
+      renderDraftSteps();
+    }
+    function moveDraftStep(i, dir) {
+      const target = i + dir;
+      if (target < 0 || target >= draftSteps.length) return;
+      const temp = draftSteps[i];
+      draftSteps[i] = draftSteps[target];
+      draftSteps[target] = temp;
+      renderDraftSteps();
+    }
+    function removeStepImage(stepIdx, imgIdx) {
+      draftSteps[stepIdx].images.splice(imgIdx, 1);
+      renderDraftSteps();
+    }
+
+    function compressImageFile(file, maxWidth = 1200, quality = 0.82) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            let w = img.width;
+            let h = img.height;
+            if (w > maxWidth) {
+              h = Math.round((h * maxWidth) / w);
+              w = maxWidth;
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            canvas.toBlob((blob) => {
+              if (blob) resolve(blob);
+              else reject(new Error('圖片壓縮失敗'));
+            }, 'image/jpeg', quality);
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleStepImagesUpload(stepIdx, inputEl) {
+      const files = Array.from(inputEl.files || []);
+      if (files.length === 0) return;
+      const statusEl = document.getElementById(`uploadStatus_${stepIdx}`);
+      if (statusEl) statusEl.textContent = `⏳ 上傳 ${files.length} 張圖片中...`;
+
+      try {
+        for (const file of files) {
+          const compressedBlob = await compressImageFile(file);
+          const fileName = `step_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`;
+          const { error: uploadError } = await supabaseClient.storage
+            .from(STORAGE_BUCKET)
+            .upload(fileName, compressedBlob, { contentType: 'image/jpeg', upsert: false });
+          if (uploadError) throw uploadError;
+
+          const { data: pubData } = supabaseClient.storage
+            .from(STORAGE_BUCKET)
+            .getPublicUrl(fileName);
+
+          if (!Array.isArray(draftSteps[stepIdx].images)) draftSteps[stepIdx].images = [];
+          draftSteps[stepIdx].images.push(pubData.publicUrl);
+          await saveBlobToIDB(pubData.publicUrl, compressedBlob);
+        }
+        renderDraftSteps();
+      } catch (err) {
+        console.error('圖片上傳失敗:', err);
+        alert('圖片上傳失敗，請確認已執行 Supabase Storage SQL 設定。\n錯誤訊息：' + (err.message || err));
+        if (statusEl) statusEl.textContent = '❌ 上傳失敗';
+      }
+    }
+
+    function renderDraftSteps() {
+      const container = document.getElementById('draftStepsContainer');
+      if (!container) return;
+      if (draftSteps.length === 0) {
+        container.innerHTML = `<p class="text-[11px] text-[#78686D]">尚未新增步驟，可加入純文字、純圖片或圖文並用的導航步驟。</p>`;
+        return;
+      }
+      container.innerHTML = draftSteps.map((st, i) => {
+        const imgs = Array.isArray(st.images) ? st.images : [];
+        return `
+        <div class="p-2.5 rounded-xl bg-white border border-[#E9D8DC] space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="px-2 py-0.5 rounded rose-bg text-white font-bold text-[11px]">STEP ${i + 1}</span>
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="moveDraftStep(${i}, -1)" ${i === 0 ? 'disabled' : ''} class="px-1.5 py-0.5 rounded bg-[#FAF6F5] text-xs disabled:opacity-30">↑</button>
+              <button type="button" onclick="moveDraftStep(${i}, 1)" ${i === draftSteps.length - 1 ? 'disabled' : ''} class="px-1.5 py-0.5 rounded bg-[#FAF6F5] text-xs disabled:opacity-30">↓</button>
+              <button type="button" onclick="removeDraftStep(${i})" class="px-1.5 py-0.5 text-xs text-[#98636F]">刪除</button>
+            </div>
+          </div>
+          <input value="${escapeHtml(st.title)}" oninput="draftSteps[${i}].title = this.value" placeholder="步驟標題 (選填)" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs" />
+
+          <div class="space-y-1.5">
+            <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg rose-light rose-deep-text text-xs font-bold cursor-pointer">
+              <i data-lucide="image-plus" class="w-3.5 h-3.5"></i>
+              <span>上傳圖片（可多選）</span>
+              <input type="file" accept="image/*" multiple onchange="handleStepImagesUpload(${i}, this)" class="hidden" />
+            </label>
+            <span id="uploadStatus_${i}" class="text-[11px] text-[#78686D] ml-1"></span>
+            ${imgs.length > 0 ? `
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                ${imgs.map((u, imgI) => `
+                  <div class="relative rounded-lg overflow-hidden border border-[#E9D8DC] bg-[#FAF6F5]">
+                    <img src="${escapeHtml(u)}" class="h-24 w-full object-contain" />
+                    <button type="button" onclick="removeStepImage(${i}, ${imgI})" class="absolute top-1 right-1 px-1.5 py-0.5 rounded bg-black/65 text-white text-[10px]">✕</button>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+          </div>
+
+          <textarea rows="2" oninput="draftSteps[${i}].text = this.value" placeholder="文字說明 (選填)" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs">${escapeHtml(st.text)}</textarea>
+          <input value="${escapeHtml(st.mapUrl)}" oninput="draftSteps[${i}].mapUrl = this.value" placeholder="導航連結 (選填，https://...)" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs" />
+        </div>
+      `;
+      }).join('');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    async function saveItineraryForm() {
+      const title = document.getElementById('fTitle').value.trim();
+      if (!title) return alert('請輸入名稱');
+
+      const isTransit = draftCategoryType === '交通';
+      const departTime = isTransit ? (document.getElementById('fDepartTime')?.value.trim() || '') : '';
+      const arriveTime = isTransit ? (document.getElementById('fArriveTime')?.value.trim() || '') : '';
+      const origin = isTransit ? (document.getElementById('fOrigin')?.value.trim() || '') : '';
+      const destination = isTransit ? (document.getElementById('fDestination')?.value.trim() || '') : '';
+      const rawTime = document.getElementById('fTime').value.trim();
+
+      const validNavs = draftNavLinks
+        .filter(n => (n.name || '').trim() || (n.destination || '').trim() || (n.origin || '').trim())
+        .map(n => ({
+          name: (n.name || '').trim() || '開啟 Google Maps 導航',
+          mode: n.mode === 'directions' ? 'directions' : 'search',
+          origin: (n.origin || '').trim(),
+          destination: (n.destination || '').trim(),
+          travelMode: n.travelMode || 'transit'
+        }));
+
+      const validSteps = draftSteps
+        .map(s => ({
+          title: (s.title || '').trim(),
+          images: (Array.isArray(s.images) ? s.images : []).filter(Boolean),
+          text: (s.text || '').trim(),
+          mapUrl: (s.mapUrl || '').trim()
+        }))
+        .filter(s => s.title || s.images.length > 0 || s.text || s.mapUrl);
+
+      const newItem = {
+        categoryType: draftCategoryType,
+        type: isTransit ? 'transit' : 'general',
+        time: rawTime || departTime || '彈性',
+        tag: document.getElementById('fTag').value.trim(),
+        title,
+        origin,
+        destination,
+        mapQuery: destination || title,
+        departTime,
+        arriveTime,
+        vehicle: isTransit ? (document.getElementById('fVehicle')?.value.trim() || '') : '',
+        trainCode: isTransit ? (document.getElementById('fTrainCode')?.value.trim() || '') : '',
+        backupTrain: isTransit ? (document.getElementById('fBackupTrain')?.value.trim() || '') : '',
+        boardingSpot: isTransit ? (document.getElementById('fBoardingSpot')?.value.trim() || '') : '',
+        exitInfo: isTransit ? (document.getElementById('fExitInfo')?.value.trim() || '') : '',
+        ticketStatus: isTransit ? (document.getElementById('fTicketStatus')?.value.trim() || '') : '',
+        ticketUrl: isTransit ? (document.getElementById('fTicketUrl')?.value.trim() || '') : '',
+        note: document.getElementById('fNote').value.trim(),
+        navLinks: validNavs,
+        steps: validSteps
+      };
+
+      const currentItems = state.days[state.selectedDay].items || [];
+      if (editingIndex !== null) {
+        currentItems[editingIndex] = newItem;
+      } else {
+        currentItems.push(newItem);
+      }
+
+      // 同一天行程依照開始時間自動排序
+      state.days[state.selectedDay].items = autoSortCurrentDayItems(currentItems);
+
       forceCloseModal();
       renderItinerary();
       await saveState();
     }
 
+    // ==========================================
+    // 7. 飯店憑證、匯率與記帳（完全保留）
+    // ==========================================
     function renderInfos() {
       const list = document.getElementById('infoList');
       list.innerHTML = state.infos.map((info, idx) => `
         <div class="card p-4 space-y-2.5">
           <div class="flex justify-between items-center">
-            <span class="text-xs font-bold rose-light rose-deep-text px-2.5 py-0.5 rounded-md">${info.category}</span>
+            <span class="text-xs font-bold rose-light rose-deep-text px-2.5 py-0.5 rounded-md">${escapeHtml(info.category)}</span>
             <button onclick="deleteInfo(${idx})" class="text-xs text-[#A6959A] hover:text-[#98636F]">刪除</button>
           </div>
-          <h3 class="font-bold text-base text-[#493D40]">${info.title}</h3>
-          <div class="p-2.5 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] font-mono text-sm text-[#493D40] select-all break-all">${info.copyText}</div>
-          ${info.subText ? `<p class="text-xs text-[#78686D]">${info.subText}</p>` : ''}
+          <h3 class="font-bold text-base text-[#493D40]">${escapeHtml(info.title)}</h3>
+          <div class="p-2.5 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] font-mono text-sm text-[#493D40] select-all break-all">${escapeHtml(info.copyText)}</div>
+          ${info.subText ? `<p class="text-xs text-[#78686D]">${escapeHtml(info.subText)}</p>` : ''}
           <div class="flex gap-2 pt-1">
             <button onclick="copyText('${info.copyText.replace(/'/g, "\\'")}')" class="flex-1 py-2 rounded-lg rose-light rose-deep-text text-xs font-bold inline-flex items-center justify-center gap-1">
               <i data-lucide="copy" class="w-3.5 h-3.5"></i>
@@ -608,8 +1325,8 @@
       list.innerHTML = state.expenses.map((e, idx) => `
         <div class="py-2.5 flex items-center justify-between text-sm">
           <div>
-            <div class="font-medium text-[#493D40]">${e.item} <span class="text-[11px] px-1.5 py-0.5 rounded rose-light rose-deep-text font-medium">${e.pay}</span></div>
-            <div class="text-[11px] text-[#78686D]">${e.time} · ≈ NT$ ${Math.round(e.amount * state.fxRate).toLocaleString()}</div>
+            <div class="font-medium text-[#493D40]">${escapeHtml(e.item)} <span class="text-[11px] px-1.5 py-0.5 rounded rose-light rose-deep-text font-medium">${escapeHtml(e.pay)}</span></div>
+            <div class="text-[11px] text-[#78686D]">${escapeHtml(e.time)} · ≈ NT$ ${Math.round(e.amount * state.fxRate).toLocaleString()}</div>
           </div>
           <div class="flex items-center gap-3">
             <span class="font-bold font-mono text-[#493D40]">${e.amount.toLocaleString()}</span>
@@ -625,16 +1342,16 @@
         <div class="space-y-3 text-sm">
           <div>
             <label class="text-xs text-[#78686D]">旅程名稱</label>
-            <input id="editTitle" value="${state.tripTitle}" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl mt-1 text-[#493D40]" />
+            <input id="editTitle" value="${escapeHtml(state.tripTitle)}" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl mt-1 text-[#493D40]" />
           </div>
           <div>
             <label class="text-xs text-[#78686D]">日期與副標題</label>
-            <input id="editDates" value="${state.tripDates}" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl mt-1 text-[#493D40]" />
+            <input id="editDates" value="${escapeHtml(state.tripDates)}" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl mt-1 text-[#493D40]" />
           </div>
           <div class="grid grid-cols-2 gap-2">
             <div>
               <label class="text-xs text-[#78686D]">當地幣別代號</label>
-              <input id="editCurr" value="${state.currencyCode}" placeholder="JPY / SGD / THB" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl mt-1 text-[#493D40]" />
+              <input id="editCurr" value="${escapeHtml(state.currencyCode)}" placeholder="JPY / SGD / THB" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl mt-1 text-[#493D40]" />
             </div>
             <div>
               <label class="text-xs text-[#78686D]">對台幣匯率</label>
@@ -663,16 +1380,27 @@
     function showBigText(sub, mainText) {
       showModal(`
         <div class="text-center space-y-4 py-4">
-          <p class="text-xs text-[#78686D]">${sub}</p>
-          <p class="text-2xl font-bold leading-snug text-[#493D40] select-all">${mainText}</p>
+          <p class="text-xs text-[#78686D]">${escapeHtml(sub)}</p>
+          <p class="text-2xl font-bold leading-snug text-[#493D40] select-all">${escapeHtml(mainText)}</p>
           <button onclick="forceCloseModal()" class="w-full py-3 rounded-xl rose-bg text-white font-bold text-sm mt-4">關閉畫面</button>
         </div>
       `);
     }
 
+    function openLightbox(src, caption = '') {
+      document.getElementById('lightboxImg').src = src;
+      document.getElementById('lightboxCaption').textContent = caption;
+      document.getElementById('imageLightbox').classList.remove('hidden');
+    }
+    function closeLightbox() {
+      document.getElementById('imageLightbox').classList.add('hidden');
+      document.getElementById('lightboxImg').src = '';
+    }
+
     function showModal(html) {
       document.getElementById('modalContent').innerHTML = html;
       document.getElementById('modalBackdrop').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
     }
     function closeModal(e) {
       if (e.target.id === 'modalBackdrop') forceCloseModal();
