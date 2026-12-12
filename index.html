@@ -467,11 +467,36 @@
         .replace(/'/g, '&#39;');
     }
 
-    function normalizeUrl(url) {
-      const trimmed = (url || '').trim();
+    function normalizeValidUrl(rawUrl) {
+      const trimmed = (rawUrl || '').trim();
       if (!trimmed) return '';
-      if (/^https?:\/\//i.test(trimmed)) return trimmed;
-      return 'https://' + trimmed;
+      if (/^(javascript|data|vbscript):/i.test(trimmed)) return '';
+      const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : 'https://' + trimmed;
+      try {
+        const u = new URL(withScheme);
+        if (!u.hostname || !u.hostname.includes('.')) return '';
+        return u.href;
+      } catch {
+        return '';
+      }
+    }
+
+    function getItemCustomLinks(item) {
+      const list = [];
+      if (Array.isArray(item.customLinks)) {
+        item.customLinks.forEach(lk => {
+          const valid = normalizeValidUrl(lk && lk.url);
+          if (valid) {
+            const label = (lk && lk.name ? String(lk.name).trim() : '') || '開啟連結';
+            list.push({ name: label, url: valid });
+          }
+        });
+      }
+      const legacyTicket = normalizeValidUrl(item.ticketUrl);
+      if (legacyTicket && !list.some(x => x.url === legacyTicket)) {
+        list.push({ name: '開啟購票網頁', url: legacyTicket });
+      }
+      return list;
     }
 
     // ==========================================
@@ -593,11 +618,11 @@
           ? [{ name: '開啟 Google Maps 導航', mode: 'search', destination: item.mapQuery }]
           : [];
         const allNavs = [...navLinks, ...legacyNav];
+        const customLinks = getItemCustomLinks(item);
 
         const guideKey = `${state.selectedDay}_${idx}`;
         const isGuideOpen = !!expandedGuides[guideKey];
 
-        // 交通專屬欄位（全部選填，有填才顯示）
         const durationStr = isTransit ? calcDurationText(item.departTime, item.arriveTime) : '';
         const hasLeftRight = isTransit && (item.origin || item.destination || item.departTime || item.arriveTime);
         const transitMeta = isTransit ? [
@@ -665,16 +690,6 @@
                   `).join('')}
                 </div>
               ` : ''}
-
-              ${item.ticketUrl ? `
-                <div class="pt-1">
-                  <a href="${escapeHtml(normalizeUrl(item.ticketUrl))}" target="_blank" rel="noopener noreferrer"
-                     class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg rose-light rose-deep-text text-xs font-bold">
-                    <i data-lucide="ticket" class="w-3.5 h-3.5"></i>
-                    <span>開啟購票網頁</span>
-                  </a>
-                </div>
-              ` : ''}
             </div>
           ` : ''}
 
@@ -689,6 +704,19 @@
                    class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl rose-light rose-deep-text text-xs font-bold active:opacity-80">
                   <i data-lucide="navigation" class="w-3.5 h-3.5 shrink-0"></i>
                   <span>${escapeHtml(nav.name || 'Google Maps 導航')}</span>
+                </a>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          <!-- 多組自訂外部連結 -->
+          ${customLinks.length > 0 ? `
+            <div class="flex flex-wrap gap-1.5 pt-0.5">
+              ${customLinks.map(lk => `
+                <a href="${escapeHtml(lk.url)}" target="_blank" rel="noopener noreferrer"
+                   class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl rose-light rose-deep-text text-xs font-bold active:opacity-80">
+                  <i data-lucide="external-link" class="w-3.5 h-3.5 shrink-0"></i>
+                  <span>${escapeHtml(lk.name)}</span>
                 </a>
               `).join('')}
             </div>
@@ -715,12 +743,13 @@
                     const stepImgs = Array.isArray(st.images) && st.images.length
                       ? st.images
                       : (st.imageUrl ? [st.imageUrl] : []);
+                    const validStepMapUrl = normalizeValidUrl(st.mapUrl);
                     return `
                     <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2.5">
                       <div class="flex items-center justify-between gap-2">
                         <span class="px-2.5 py-0.5 rounded-md rose-bg text-white font-bold text-[11px]">STEP ${sIdx + 1}</span>
-                        ${st.mapUrl ? `
-                          <a href="${escapeHtml(normalizeUrl(st.mapUrl))}" target="_blank" rel="noopener noreferrer"
+                        ${validStepMapUrl ? `
+                          <a href="${escapeHtml(validStepMapUrl)}" target="_blank" rel="noopener noreferrer"
                              class="text-[11px] rose-deep-text font-bold inline-flex items-center gap-1 underline">
                             <i data-lucide="map-pin" class="w-3 h-3"></i>
                             <span>導航連結</span>
@@ -786,6 +815,7 @@
     let editingIndex = null;
     let draftCategoryType = '景點';
     let draftNavLinks = [];
+    let draftCustomLinks = [];
     let draftSteps = [];
 
     function openItineraryModal(idx = null) {
@@ -800,6 +830,18 @@
         draftNavLinks = [{ name: '開啟 Google Maps 導航', mode: 'search', origin: '', destination: item.mapQuery, travelMode: 'transit' }];
       } else {
         draftNavLinks = [];
+      }
+
+      if (Array.isArray(item.customLinks)) {
+        draftCustomLinks = item.customLinks.map(lk => ({
+          name: (lk && lk.name) || '',
+          url: (lk && lk.url) || ''
+        }));
+      } else {
+        draftCustomLinks = [];
+      }
+      if (item.ticketUrl && !draftCustomLinks.some(lk => (lk.url || '').trim() === String(item.ticketUrl).trim())) {
+        draftCustomLinks.push({ name: '開啟購票網頁', url: String(item.ticketUrl).trim() });
       }
 
       draftSteps = Array.isArray(item.steps) ? item.steps.map(s => ({
@@ -893,15 +935,9 @@
               <label class="text-[11px] text-[#78686D]">下車出口</label>
               <input id="fExitInfo" value="${escapeHtml(item.exitInfo || '')}" placeholder="如: 八重洲南口 / 4a出口電梯" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
             </div>
-            <div class="grid grid-cols-2 gap-2">
-              <div>
-                <label class="text-[11px] text-[#78686D]">購票狀態</label>
-                <input id="fTicketStatus" value="${escapeHtml(item.ticketStatus || '')}" placeholder="如: 已劃位 / 刷西瓜卡" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
-              </div>
-              <div>
-                <label class="text-[11px] text-[#78686D]">購票網址</label>
-                <input id="fTicketUrl" value="${escapeHtml(item.ticketUrl || '')}" placeholder="https://..." class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
-              </div>
+            <div>
+              <label class="text-[11px] text-[#78686D]">購票狀態</label>
+              <input id="fTicketStatus" value="${escapeHtml(item.ticketStatus || '')}" placeholder="如: 已劃位 / 刷西瓜卡" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
             </div>
           </div>
 
@@ -909,6 +945,15 @@
           <div>
             <label class="text-[11px] text-[#78686D]">注意事項 (選填)</label>
             <textarea id="fNote" rows="2" placeholder="輸入注意事項、訂位代號或親子提醒..." class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40] mt-0.5">${escapeHtml(item.note || '')}</textarea>
+          </div>
+
+          <!-- 多組自訂連結（適用所有行程類型，與購票狀態分開管理） -->
+          <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold rose-deep-text">🔗 自訂連結</span>
+              <button type="button" onclick="addDraftCustomLink()" class="text-xs px-2.5 py-1 rounded-lg rose-light rose-deep-text font-bold">＋ 新增連結</button>
+            </div>
+            <div id="draftCustomLinksContainer" class="space-y-2"></div>
           </div>
 
           <!-- 多組自訂 Google Maps 導航連結 -->
@@ -920,7 +965,7 @@
             <div id="draftNavsContainer" class="space-y-2"></div>
           </div>
 
-          <!-- 圖文導航步驟（支援多圖、純圖/純文/圖文並用、排序、編輯、刪除） -->
+          <!-- 圖文導航步驟 -->
           <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2.5">
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold rose-deep-text">📸 圖文導航步驟</span>
@@ -936,6 +981,7 @@
         </div>
       `);
 
+      renderDraftCustomLinks();
       renderDraftNavs();
       renderDraftSteps();
     }
@@ -952,6 +998,46 @@
       if (box) box.classList.toggle('hidden', tp !== '交通');
       const titleLabel = document.getElementById('fTitleLabel');
       if (titleLabel) titleLabel.textContent = tp === '交通' ? '交通名稱 *' : '行程名稱 *';
+    }
+
+    // --- 自訂外部連結編輯（支援新增、編輯、刪除、排序） ---
+    function addDraftCustomLink() {
+      draftCustomLinks.push({ name: '', url: '' });
+      renderDraftCustomLinks();
+    }
+    function removeDraftCustomLink(i) {
+      draftCustomLinks.splice(i, 1);
+      renderDraftCustomLinks();
+    }
+    function moveDraftCustomLink(i, dir) {
+      const target = i + dir;
+      if (target < 0 || target >= draftCustomLinks.length) return;
+      const temp = draftCustomLinks[i];
+      draftCustomLinks[i] = draftCustomLinks[target];
+      draftCustomLinks[target] = temp;
+      renderDraftCustomLinks();
+    }
+    function renderDraftCustomLinks() {
+      const container = document.getElementById('draftCustomLinksContainer');
+      if (!container) return;
+      if (draftCustomLinks.length === 0) {
+        container.innerHTML = `<p class="text-[11px] text-[#78686D]">可新增時刻表、官方購票、電子票券、訂位資訊、官網或菜單連結。</p>`;
+        return;
+      }
+      container.innerHTML = draftCustomLinks.map((lk, i) => `
+        <div class="p-2.5 rounded-xl bg-white border border-[#E9D8DC] space-y-1.5">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-[11px] font-bold rose-deep-text">連結 ${i + 1}</span>
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="moveDraftCustomLink(${i}, -1)" ${i === 0 ? 'disabled' : ''} class="px-1.5 py-0.5 rounded bg-[#FAF6F5] text-xs disabled:opacity-30">↑</button>
+              <button type="button" onclick="moveDraftCustomLink(${i}, 1)" ${i === draftCustomLinks.length - 1 ? 'disabled' : ''} class="px-1.5 py-0.5 rounded bg-[#FAF6F5] text-xs disabled:opacity-30">↓</button>
+              <button type="button" onclick="removeDraftCustomLink(${i})" class="px-1.5 py-0.5 text-xs text-[#98636F]">刪除</button>
+            </div>
+          </div>
+          <input value="${escapeHtml(lk.name)}" oninput="draftCustomLinks[${i}].name = this.value" placeholder="按鈕顯示名稱（未填預設為「開啟連結」）" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs" />
+          <input value="${escapeHtml(lk.url)}" oninput="draftCustomLinks[${i}].url = this.value" placeholder="連結網址（如 https://...）" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs" />
+        </div>
+      `).join('');
     }
 
     // --- 導航連結編輯 ---
@@ -997,7 +1083,7 @@
       `).join('');
     }
 
-    // --- 圖文導航步驟編輯（支援多張圖片上傳） ---
+    // --- 圖文導航步驟編輯 ---
     function addDraftStep() {
       draftSteps.push({ title: '', images: [], text: '', mapUrl: '' });
       renderDraftSteps();
@@ -1139,6 +1225,15 @@
       const destination = isTransit ? (document.getElementById('fDestination')?.value.trim() || '') : '';
       const rawTime = document.getElementById('fTime').value.trim();
 
+      const validCustomLinks = draftCustomLinks
+        .map(lk => {
+          const validUrl = normalizeValidUrl(lk && lk.url);
+          if (!validUrl) return null;
+          const label = (lk && lk.name ? String(lk.name).trim() : '') || '開啟連結';
+          return { name: label, url: validUrl };
+        })
+        .filter(Boolean);
+
       const validNavs = draftNavLinks
         .filter(n => (n.name || '').trim() || (n.destination || '').trim() || (n.origin || '').trim())
         .map(n => ({
@@ -1158,6 +1253,9 @@
         }))
         .filter(s => s.title || s.images.length > 0 || s.text || s.mapUrl);
 
+      const prevItem = editingIndex !== null ? (state.days[state.selectedDay].items[editingIndex] || {}) : {};
+      const preservedTicketUrl = prevItem.ticketUrl || '';
+
       const newItem = {
         categoryType: draftCategoryType,
         type: isTransit ? 'transit' : 'general',
@@ -1175,7 +1273,8 @@
         boardingSpot: isTransit ? (document.getElementById('fBoardingSpot')?.value.trim() || '') : '',
         exitInfo: isTransit ? (document.getElementById('fExitInfo')?.value.trim() || '') : '',
         ticketStatus: isTransit ? (document.getElementById('fTicketStatus')?.value.trim() || '') : '',
-        ticketUrl: isTransit ? (document.getElementById('fTicketUrl')?.value.trim() || '') : '',
+        ticketUrl: preservedTicketUrl,
+        customLinks: validCustomLinks,
         note: document.getElementById('fNote').value.trim(),
         navLinks: validNavs,
         steps: validSteps
@@ -1188,7 +1287,6 @@
         currentItems.push(newItem);
       }
 
-      // 同一天行程依照開始時間自動排序
       state.days[state.selectedDay].items = autoSortCurrentDayItems(currentItems);
 
       forceCloseModal();
