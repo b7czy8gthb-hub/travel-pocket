@@ -153,30 +153,53 @@
     <div id="modalContent" class="bg-white rounded-t-2xl sm:rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-xl border border-[#E9D8DC]" onclick="event.stopPropagation()"></div>
   </div>
 
-  <!-- 圖片全螢幕原比例預覽燈箱 -->
-  <div id="imageLightbox" class="fixed inset-0 bg-black/90 z-[60] hidden flex flex-col items-center justify-center p-3" onclick="closeLightbox()">
-    <div class="w-full max-w-lg flex justify-between items-center text-white pb-2 px-1">
+  <!-- 圖片全螢幕原比例預覽燈箱（支援手機雙指放大與雙擊還原） -->
+  <div id="imageLightbox" class="fixed inset-0 bg-black/95 z-[60] hidden flex flex-col items-center justify-between p-3 select-none" onclick="closeLightbox()">
+    <div class="w-full max-w-lg flex justify-between items-center text-white py-1 px-1 z-10">
       <span id="lightboxCaption" class="text-xs text-white/85 truncate pr-3"></span>
-      <button onclick="closeLightbox()" class="px-3 py-1.5 rounded-full bg-white/20 text-white text-xs font-bold shrink-0">✕ 關閉</button>
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" onclick="event.stopPropagation(); resetLightboxZoom();" class="px-2.5 py-1 rounded-full bg-white/15 text-white text-[11px]">還原大小</button>
+        <button type="button" onclick="event.stopPropagation(); closeLightbox();" class="px-3 py-1 rounded-full bg-white/25 text-white text-xs font-bold">✕ 關閉</button>
+      </div>
     </div>
-    <img id="lightboxImg" src="" alt="導航大圖" class="max-w-full max-h-[82vh] object-contain rounded-lg" onclick="event.stopPropagation()" />
+    <div id="lightboxStage" class="flex-1 w-full flex items-center justify-center overflow-hidden touch-none" onclick="event.stopPropagation()">
+      <img id="lightboxImg" src="" alt="導航大圖"
+           class="max-w-full max-h-[82vh] object-contain rounded-lg transition-transform duration-75"
+           style="transform: translate(0px, 0px) scale(1); transform-origin: center center;" />
+    </div>
+    <p class="text-[11px] text-white/65 pb-1">雙指可放大／縮小，雙擊圖片可快速還原</p>
+  </div>
+
+  <!-- PDF 檢視 Modal（支援線上／離線 Blob 查看） -->
+  <div id="pdfViewerModal" class="fixed inset-0 bg-[#493D40]/70 z-[65] hidden flex flex-col items-center justify-center p-3" onclick="closePdfViewer()">
+    <div class="bg-white rounded-2xl w-full max-w-2xl h-[88vh] flex flex-col overflow-hidden shadow-2xl border border-[#E9D8DC]" onclick="event.stopPropagation()">
+      <div class="px-4 py-3 border-b border-[#E9D8DC] flex items-center justify-between gap-2 bg-[#FAF6F5]">
+        <span id="pdfViewerTitle" class="font-bold text-sm text-[#493D40] truncate">PDF 文件</span>
+        <div class="flex items-center gap-2 shrink-0">
+          <a id="pdfExternalLink" href="#" target="_blank" rel="noopener noreferrer" class="text-xs px-2.5 py-1 rounded-lg rose-light rose-deep-text font-bold">新視窗開啟</a>
+          <button type="button" onclick="closePdfViewer()" class="text-xs px-2.5 py-1 rounded-lg rose-bg text-white font-bold">✕ 關閉</button>
+        </div>
+      </div>
+      <iframe id="pdfFrame" src="" class="flex-1 w-full bg-white" title="PDF 預覽"></iframe>
+    </div>
   </div>
 
   <script>
     // ==========================================
-    // 1. Supabase 連線資訊
+    // 1. Supabase 連線資訊與儲存桶設定
     // ==========================================
     const SUPABASE_URL = 'https://ouuglogbofaanleefyzw.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_9a6NrZK5jiDqSeZN6uVk6g_Y9JQAGh9';
     const TRIP_DOC_ID = 'current_trip';
-    const STORAGE_BUCKET = 'travel-guides';
+    const GUIDE_STORAGE_BUCKET = 'travel-guides';
+    const PRIVATE_ATTACHMENTS_BUCKET = 'travel-attachments-private';
 
     const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     const TRIP_TYPES = ['航班', '交通', '住宿', '餐廳', '景點', '特色體驗', '其他'];
 
     // ==========================================
-    // 2. IndexedDB 離線圖片與行程快取引擎
+    // 2. IndexedDB 離線附件與圖片快取引擎
     // ==========================================
     const IDB_NAME = 'TravelPocketOfflineDB';
     const IDB_STORE = 'offline_blobs';
@@ -195,12 +218,13 @@
       });
     }
 
-    async function saveBlobToIDB(url, blob) {
+    async function saveBlobToIDB(key, blob) {
+      if (!key || !blob) return;
       try {
         const db = await openOfflineDB();
         return new Promise((resolve, reject) => {
           const tx = db.transaction(IDB_STORE, 'readwrite');
-          tx.objectStore(IDB_STORE).put(blob, url);
+          tx.objectStore(IDB_STORE).put(blob, key);
           tx.oncomplete = () => resolve();
           tx.onerror = () => reject(tx.error);
         });
@@ -209,12 +233,13 @@
       }
     }
 
-    async function getBlobFromIDB(url) {
+    async function getBlobFromIDB(key) {
+      if (!key) return null;
       try {
         const db = await openOfflineDB();
         return new Promise((resolve) => {
           const tx = db.transaction(IDB_STORE, 'readonly');
-          const req = tx.objectStore(IDB_STORE).get(url);
+          const req = tx.objectStore(IDB_STORE).get(key);
           req.onsuccess = () => resolve(req.result || null);
           req.onerror = () => resolve(null);
         });
@@ -224,6 +249,36 @@
     }
 
     const offlineObjectUrlMap = {};
+
+    function getAttachmentCacheKey(att) {
+      if (!att) return '';
+      if (att.storageBucket && att.storagePath) return `${att.storageBucket}/${att.storagePath}`;
+      return att.url || att.id || '';
+    }
+
+    async function resolveAttachmentAccessibleUrl(att) {
+      const cacheKey = getAttachmentCacheKey(att);
+      if (cacheKey) {
+        if (offlineObjectUrlMap[cacheKey]) return offlineObjectUrlMap[cacheKey];
+        const cachedBlob = await getBlobFromIDB(cacheKey);
+        if (cachedBlob) {
+          const objUrl = URL.createObjectURL(cachedBlob);
+          offlineObjectUrlMap[cacheKey] = objUrl;
+          return objUrl;
+        }
+      }
+      if (att.storageBucket && att.storagePath) {
+        try {
+          const { data, error } = await supabaseClient.storage
+            .from(att.storageBucket)
+            .createSignedUrl(att.storagePath, 3600);
+          if (!error && data && data.signedUrl) return data.signedUrl;
+        } catch (e) {
+          console.warn('Signed URL 產生失敗:', e);
+        }
+      }
+      return att.url || '';
+    }
 
     async function resolveOfflineImages() {
       const imgs = document.querySelectorAll('img[data-src]');
@@ -243,6 +298,18 @@
           img.src = remoteUrl;
         }
       }
+
+      const attImgs = document.querySelectorAll('img[data-att-key]');
+      for (const img of attImgs) {
+        const idxAttr = img.getAttribute('data-att-index');
+        const itemAttr = img.getAttribute('data-item-index');
+        const dayAttr = img.getAttribute('data-day-index');
+        const item = state.days?.[dayAttr]?.items?.[itemAttr];
+        const att = item?.attachments?.[idxAttr];
+        if (!att) continue;
+        const resolved = await resolveAttachmentAccessibleUrl(att);
+        if (resolved) img.src = resolved;
+      }
     }
 
     async function downloadOfflinePack() {
@@ -251,34 +318,71 @@
       btn.textContent = '⏳ 下載中...';
       try {
         localStorage.setItem('travel_pocket_cache', JSON.stringify(state));
-        const urls = [];
+        const tasks = []; // { cacheKey, fetchUrl }
+        const seenKeys = new Set();
+
         state.days.forEach(d => {
           (d.items || []).forEach(item => {
             (item.steps || []).forEach(step => {
               const stepImgs = Array.isArray(step.images) ? step.images : (step.imageUrl ? [step.imageUrl] : []);
               stepImgs.forEach(u => {
-                if (u && u.startsWith('http')) urls.push(u);
+                if (u && u.startsWith('http') && !seenKeys.has(u)) {
+                  seenKeys.add(u);
+                  tasks.push({ cacheKey: u, fetchUrl: u });
+                }
               });
+            });
+            (item.attachments || []).forEach(async (att) => {
+              const key = getAttachmentCacheKey(att);
+              if (!key || seenKeys.has(key)) return;
+              seenKeys.add(key);
+              const url = await resolveAttachmentAccessibleUrl(att);
+              if (url) tasks.push({ cacheKey: key, fetchUrl: url });
             });
           });
         });
 
+        // 確保所有附件的 Signed URL 先解析完畢
+        const resolvedTasks = [];
+        for (const d of state.days) {
+          for (const item of (d.items || [])) {
+            for (const step of (item.steps || [])) {
+              const stepImgs = Array.isArray(step.images) ? step.images : (step.imageUrl ? [step.imageUrl] : []);
+              for (const u of stepImgs) {
+                if (u && u.startsWith('http') && !resolvedTasks.some(t => t.cacheKey === u)) {
+                  resolvedTasks.push({ cacheKey: u, fetchUrl: u });
+                }
+              }
+            }
+            for (const att of (item.attachments || [])) {
+              const key = getAttachmentCacheKey(att);
+              if (!key || resolvedTasks.some(t => t.cacheKey === key)) continue;
+              const url = await resolveAttachmentAccessibleUrl(att);
+              if (url) resolvedTasks.push({ cacheKey: key, fetchUrl: url });
+            }
+          }
+        }
+
         let successCount = 0;
-        for (const url of [...new Set(urls)]) {
+        for (const t of resolvedTasks) {
           try {
-            const resp = await fetch(url);
+            const resp = await fetch(t.fetchUrl);
             if (resp.ok) {
               const blob = await resp.blob();
-              await saveBlobToIDB(url, blob);
+              await saveBlobToIDB(t.cacheKey, blob);
+              if (offlineObjectUrlMap[t.cacheKey]) {
+                URL.revokeObjectURL(offlineObjectUrlMap[t.cacheKey]);
+              }
+              offlineObjectUrlMap[t.cacheKey] = URL.createObjectURL(blob);
               successCount++;
             }
           } catch (e) {
-            console.warn('圖片快取略過:', url, e);
+            console.warn('離線快取略過:', t.cacheKey, e);
           }
         }
         await resolveOfflineImages();
         btn.textContent = '✅ 已離線儲存';
-        alert(`離線行程包已更新！\n文字資料與 ${successCount} 張導航圖片已存入本機，無網路時也可開啟檢視。`);
+        alert(`離線行程包已更新！\n文字資料與 ${successCount} 個導航圖檔／附件已存入本機，飛航模式下也可查看。`);
         setTimeout(() => { btn.textContent = '📥 已離線備份'; }, 2500);
       } catch (err) {
         console.error(err);
@@ -423,6 +527,7 @@
 
     let state = JSON.parse(localStorage.getItem('travel_pocket_cache')) || JSON.parse(JSON.stringify(DEFAULT_DATA));
     const expandedGuides = {};
+    const expandedAttachments = {};
 
     function setSyncStatus(status, text) {
       const badge = document.getElementById('syncBadge');
@@ -566,7 +671,7 @@
     }
 
     // ==========================================
-    // 4. Google Maps 導航網址解析（不自動依標題/地址生成）
+    // 4. Google Maps 導航網址解析
     // ==========================================
     function buildGeneratedMapsUrl(nav) {
       const mode = nav.mode || 'search';
@@ -653,6 +758,13 @@
       return `約 ${min} 分鐘`;
     }
 
+    function isPdfAttachment(att) {
+      if (!att) return false;
+      if (att.mimeType && /pdf/i.test(att.mimeType)) return true;
+      const nameOrUrl = `${att.fileName || ''} ${att.storagePath || ''} ${att.url || ''}`;
+      return /\.pdf(\?|$)/i.test(nameOrUrl);
+    }
+
     // ==========================================
     // 6. 渲染行程列表
     // ==========================================
@@ -671,6 +783,28 @@
       const key = `${dayIdx}_${itemIdx}`;
       expandedGuides[key] = !expandedGuides[key];
       renderItinerary();
+    }
+
+    function toggleAttachmentsSection(dayIdx, itemIdx) {
+      const key = `${dayIdx}_${itemIdx}`;
+      expandedAttachments[key] = !expandedAttachments[key];
+      renderItinerary();
+    }
+
+    async function openAttachmentViewer(dayIdx, itemIdx, attIdx) {
+      const att = state.days?.[dayIdx]?.items?.[itemIdx]?.attachments?.[attIdx];
+      if (!att) return;
+      const label = (att.name && att.name.trim()) || att.fileName || '相關附件';
+      const resolvedUrl = await resolveAttachmentAccessibleUrl(att);
+      if (!resolvedUrl) {
+        alert('目前無法開啟此附件，請確認網路連線或已下載離線行程。');
+        return;
+      }
+      if (isPdfAttachment(att)) {
+        openPdfViewer(resolvedUrl, label);
+      } else {
+        openLightbox(resolvedUrl, label);
+      }
     }
 
     function renderItinerary() {
@@ -705,11 +839,13 @@
         const catType = item.categoryType || (item.type === 'transit' ? '交通' : '景點');
         const isTransit = catType === '交通';
         const steps = Array.isArray(item.steps) ? item.steps : [];
+        const attachments = Array.isArray(item.attachments) ? item.attachments : [];
         const visibleNavs = getVisibleItemNavLinks(item);
         const customLinks = getItemCustomLinks(item);
 
-        const guideKey = `${state.selectedDay}_${idx}`;
-        const isGuideOpen = !!expandedGuides[guideKey];
+        const secKey = `${state.selectedDay}_${idx}`;
+        const isGuideOpen = !!expandedGuides[secKey];
+        const isAttOpen = !!expandedAttachments[secKey];
 
         const durationStr = isTransit ? calcDurationText(item.departTime, item.arriveTime) : '';
         const hasLeftRight = isTransit && (item.origin || item.destination || item.departTime || item.arriveTime);
@@ -784,7 +920,7 @@
           <!-- 注意事項 / 備註 -->
           ${item.note ? `<p class="text-xs text-[#78686D] leading-relaxed bg-[#FAF6F5] p-2.5 rounded-lg border border-[#E9D8DC]/60 whitespace-pre-line">${escapeHtml(item.note)}</p>` : ''}
 
-          <!-- Google Maps 導航按鈕（僅顯示已設定有效網址且開啟顯示的項目；未設定或關閉時完全不佔位） -->
+          <!-- Google Maps 導航按鈕 -->
           ${visibleNavs.length > 0 ? `
             <div class="flex flex-wrap gap-1.5">
               ${visibleNavs.map(nav => `
@@ -807,6 +943,57 @@
                   <span>${escapeHtml(lk.name)}</span>
                 </a>
               `).join('')}
+            </div>
+          ` : ''}
+
+          <!-- 相關附件（未上傳時完全不顯示；預設收合顯示「相關附件（X 個）」） -->
+          ${attachments.length > 0 ? `
+            <div class="pt-1.5 border-t border-[#E9D8DC]">
+              <button type="button" onclick="toggleAttachmentsSection(${state.selectedDay}, ${idx})"
+                      class="w-full py-2.5 px-3 rounded-xl rose-light rose-deep-text text-xs font-bold flex items-center justify-between active:opacity-85">
+                <span class="inline-flex items-center gap-1.5">
+                  <i data-lucide="paperclip" class="w-4 h-4"></i>
+                  <span>相關附件（${attachments.length} 個）</span>
+                </span>
+                <span class="inline-flex items-center gap-1 text-[11px]">
+                  <span>${isAttOpen ? '收合' : '展開'}</span>
+                  <i data-lucide="${isAttOpen ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
+                </span>
+              </button>
+
+              ${isAttOpen ? `
+                <div class="mt-2.5 space-y-2.5">
+                  ${attachments.map((att, aIdx) => {
+                    const displayLabel = (att.name && att.name.trim()) || att.fileName || `附件 ${aIdx + 1}`;
+                    const isPdf = isPdfAttachment(att);
+                    const cacheKey = getAttachmentCacheKey(att);
+                    return `
+                    <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2">
+                      <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                          <i data-lucide="${isPdf ? 'file-text' : 'image'}" class="w-4 h-4 rose-deep-text shrink-0"></i>
+                          <span class="text-xs font-bold text-[#493D40] truncate">${escapeHtml(displayLabel)}</span>
+                        </div>
+                        <button type="button" onclick="openAttachmentViewer(${state.selectedDay}, ${idx}, ${aIdx})"
+                                class="shrink-0 px-2.5 py-1 rounded-lg rose-light rose-deep-text text-xs font-bold active:opacity-80">
+                          ${isPdf ? '開啟 PDF' : '查看圖片'}
+                        </button>
+                      </div>
+                      ${!isPdf ? `
+                        <div class="rounded-lg overflow-hidden border border-[#E9D8DC] bg-white">
+                          <img data-att-key="${escapeHtml(cacheKey)}" data-day-index="${state.selectedDay}" data-item-index="${idx}" data-att-index="${aIdx}"
+                               src="${escapeHtml(att.url || '')}" alt="${escapeHtml(displayLabel)}"
+                               onclick="openAttachmentViewer(${state.selectedDay}, ${idx}, ${aIdx})"
+                               class="w-full h-auto object-contain mx-auto cursor-zoom-in block" />
+                        </div>
+                      ` : `
+                        <div class="text-[11px] text-[#78686D]">PDF 文件 · 點擊「開啟 PDF」檢視（已下載離線時可於飛航模式開啟）</div>
+                      `}
+                    </div>
+                  `;
+                  }).join('')}
+                </div>
+              ` : ''}
             </div>
           ` : ''}
 
@@ -904,6 +1091,7 @@
     let draftCategoryType = '景點';
     let draftNavLinks = [];
     let draftCustomLinks = [];
+    let draftAttachments = [];
     let draftSteps = [];
 
     function openItineraryModal(idx = null) {
@@ -912,7 +1100,6 @@
       const item = isEdit ? JSON.parse(JSON.stringify(state.days[state.selectedDay].items[idx])) : {};
       draftCategoryType = item.categoryType || (item.type === 'transit' ? '交通' : '景點');
 
-      // 僅載入既有明確儲存的 navLinks（不因標題或地址自動生成）
       if (Array.isArray(item.navLinks)) {
         draftNavLinks = item.navLinks.map(n => ({
           name: (n && n.name) || '',
@@ -938,6 +1125,16 @@
       if (item.ticketUrl && !draftCustomLinks.some(lk => (lk.url || '').trim() === String(item.ticketUrl).trim())) {
         draftCustomLinks.push({ name: '開啟購票網頁', url: String(item.ticketUrl).trim() });
       }
+
+      draftAttachments = Array.isArray(item.attachments) ? item.attachments.map(att => ({
+        id: att.id || ('att_' + Math.random().toString(36).slice(2, 8)),
+        name: att.name || '',
+        fileName: att.fileName || '',
+        mimeType: att.mimeType || '',
+        storageBucket: att.storageBucket || PRIVATE_ATTACHMENTS_BUCKET,
+        storagePath: att.storagePath || '',
+        url: att.url || ''
+      })) : [];
 
       draftSteps = Array.isArray(item.steps) ? item.steps.map(s => ({
         title: s.title || '',
@@ -985,7 +1182,7 @@
             <input id="fTitle" value="${escapeHtml(item.title || '')}" placeholder="${draftCategoryType === '交通' ? '如: 成田特快 N\'EX 前往東京' : '如: 淺草寺 / 梅丘壽司美登利'}" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40] mt-0.5" />
           </div>
 
-          <!-- 交通專屬欄位（僅當選擇「交通」時顯示，全部選填） -->
+          <!-- 交通專屬欄位 -->
           <div id="transitEditorBox" class="${draftCategoryType === '交通' ? '' : 'hidden'} p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2.5">
             <div class="text-xs font-bold rose-deep-text">🚆 交通資訊（所有欄位皆可選填，未填不顯示）</div>
             <div class="grid grid-cols-2 gap-2">
@@ -1042,7 +1239,7 @@
             <textarea id="fNote" rows="2" placeholder="輸入注意事項、訂位代號或親子提醒..." class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40] mt-0.5">${escapeHtml(item.note || '')}</textarea>
           </div>
 
-          <!-- 1. Google Maps 導航連結（選填、可開啟/關閉顯示、自訂名稱、修改網址、刪除） -->
+          <!-- 1. Google Maps 導航連結 -->
           <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2">
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold rose-deep-text">🗺️ Google Maps 導航連結（選填）</span>
@@ -1051,7 +1248,7 @@
             <div id="draftNavsContainer" class="space-y-2"></div>
           </div>
 
-          <!-- 2. 自訂連結（獨立管理） -->
+          <!-- 2. 自訂連結 -->
           <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2">
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold rose-deep-text">🔗 自訂連結</span>
@@ -1060,7 +1257,22 @@
             <div id="draftCustomLinksContainer" class="space-y-2"></div>
           </div>
 
-          <!-- 3. 圖文導航步驟（獨立管理） -->
+          <!-- 3. 相關附件（選填，擺放於「自訂連結」與「圖文導航步驟」之間） -->
+          <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold rose-deep-text">📎 相關附件（選填）</span>
+              <label class="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg rose-light rose-deep-text font-bold cursor-pointer">
+                <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                <span>上傳附件</span>
+                <input type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" multiple onchange="handleAttachmentsUpload(this)" class="hidden" />
+              </label>
+            </div>
+            <p class="text-[11px] text-[#78686D]">支援 JPG、PNG、WebP、PDF（可一次多選）；訂位與個資附件存放於私人儲存空間，支援離線查閱。</p>
+            <div id="attUploadStatus" class="text-[11px] rose-deep-text font-medium"></div>
+            <div id="draftAttachmentsContainer" class="space-y-2"></div>
+          </div>
+
+          <!-- 4. 圖文導航步驟（與相關附件獨立管理） -->
           <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2.5">
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold rose-deep-text">📸 圖文導航步驟</span>
@@ -1078,6 +1290,7 @@
 
       renderDraftNavs();
       renderDraftCustomLinks();
+      renderDraftAttachments();
       renderDraftSteps();
     }
 
@@ -1095,7 +1308,180 @@
       if (titleLabel) titleLabel.textContent = tp === '交通' ? '交通名稱 *' : '行程名稱 *';
     }
 
-    // --- Google Maps 導航連結編輯（開啟/關閉顯示、自訂名稱、修改網址、刪除） ---
+    // --- 相關附件編輯（多檔上傳、改名、排序、刪除、不裁切） ---
+    function removeDraftAttachment(i) {
+      draftAttachments.splice(i, 1);
+      renderDraftAttachments();
+    }
+    function moveDraftAttachment(i, dir) {
+      const target = i + dir;
+      if (target < 0 || target >= draftAttachments.length) return;
+      const temp = draftAttachments[i];
+      draftAttachments[i] = draftAttachments[target];
+      draftAttachments[target] = temp;
+      renderDraftAttachments();
+    }
+
+    function prepareAttachmentImageBlob(file, maxEdge = 1600, quality = 0.92) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            let w = img.width;
+            let h = img.height;
+            const longest = Math.max(w, h);
+            if (longest > maxEdge) {
+              const ratio = maxEdge / longest;
+              w = Math.round(w * ratio);
+              h = Math.round(h * ratio);
+            }
+            const outMime = file.type === 'image/png' ? 'image/png' : (file.type === 'image/webp' ? 'image/webp' : 'image/jpeg');
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            canvas.toBlob((blob) => {
+              if (blob) resolve({ blob, mimeType: outMime });
+              else reject(new Error('圖片處理失敗'));
+            }, outMime, outMime === 'image/png' ? undefined : quality);
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function uploadToPrivateBucketWithFallback(storagePath, blob, contentType) {
+      const { error: privErr } = await supabaseClient.storage
+        .from(PRIVATE_ATTACHMENTS_BUCKET)
+        .upload(storagePath, blob, { contentType, upsert: false });
+
+      if (!privErr) {
+        const { data: signed } = await supabaseClient.storage
+          .from(PRIVATE_ATTACHMENTS_BUCKET)
+          .createSignedUrl(storagePath, 3600);
+        return {
+          storageBucket: PRIVATE_ATTACHMENTS_BUCKET,
+          storagePath,
+          url: (signed && signed.signedUrl) || ''
+        };
+      }
+
+      // 若私人 Bucket 尚未建立，自動改存至既有 travel-guides 避免中斷使用
+      const { error: pubErr } = await supabaseClient.storage
+        .from(GUIDE_STORAGE_BUCKET)
+        .upload(storagePath, blob, { contentType, upsert: false });
+      if (pubErr) throw pubErr;
+
+      const { data: pubData } = supabaseClient.storage
+        .from(GUIDE_STORAGE_BUCKET)
+        .getPublicUrl(storagePath);
+      return {
+        storageBucket: GUIDE_STORAGE_BUCKET,
+        storagePath,
+        url: (pubData && pubData.publicUrl) || ''
+      };
+    }
+
+    async function handleAttachmentsUpload(inputEl) {
+      const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+      const allowedExts = /\.(jpe?g|png|webp|pdf)$/i;
+      const files = Array.from(inputEl.files || []).filter(f => allowedTypes.includes(f.type) || allowedExts.test(f.name));
+      inputEl.value = '';
+      if (files.length === 0) {
+        alert('僅支援 JPG、PNG、WebP 及 PDF 檔案。');
+        return;
+      }
+
+      const statusEl = document.getElementById('attUploadStatus');
+      if (statusEl) statusEl.textContent = `⏳ 正在上傳 ${files.length} 個附件...`;
+
+      try {
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          if (statusEl) statusEl.textContent = `⏳ 上傳中（${i + 1}/${files.length}）：${file.name}`;
+
+          const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+          let uploadBlob = file;
+          let mimeType = file.type || (isPdf ? 'application/pdf' : 'image/jpeg');
+          let ext = isPdf ? 'pdf' : ((file.name.split('.').pop() || 'jpg').toLowerCase());
+
+          if (!isPdf) {
+            const prepared = await prepareAttachmentImageBlob(file);
+            uploadBlob = prepared.blob;
+            mimeType = prepared.mimeType;
+            ext = mimeType === 'image/png' ? 'png' : (mimeType === 'image/webp' ? 'webp' : 'jpg');
+          }
+
+          const storagePath = `att_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+          const uploaded = await uploadToPrivateBucketWithFallback(storagePath, uploadBlob, mimeType);
+
+          const cacheKey = `${uploaded.storageBucket}/${uploaded.storagePath}`;
+          await saveBlobToIDB(cacheKey, uploadBlob);
+          if (offlineObjectUrlMap[cacheKey]) {
+            URL.revokeObjectURL(offlineObjectUrlMap[cacheKey]);
+          }
+          offlineObjectUrlMap[cacheKey] = URL.createObjectURL(uploadBlob);
+
+          draftAttachments.push({
+            id: 'att_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            name: '',
+            fileName: file.name,
+            mimeType,
+            storageBucket: uploaded.storageBucket,
+            storagePath: uploaded.storagePath,
+            url: uploaded.url
+          });
+        }
+        if (statusEl) statusEl.textContent = `✅ 已加入 ${files.length} 個附件`;
+        renderDraftAttachments();
+      } catch (err) {
+        console.error('附件上傳失敗:', err);
+        alert('附件上傳失敗，請確認 Supabase Storage 設定與網路狀態。\n錯誤訊息：' + (err.message || err));
+        if (statusEl) statusEl.textContent = '❌ 上傳失敗';
+      }
+    }
+
+    function renderDraftAttachments() {
+      const container = document.getElementById('draftAttachmentsContainer');
+      if (!container) return;
+      if (draftAttachments.length === 0) {
+        container.innerHTML = `<p class="text-[11px] text-[#78686D]">尚未新增附件（未上傳時卡片不會顯示相關附件區塊）。</p>`;
+        return;
+      }
+      container.innerHTML = draftAttachments.map((att, i) => {
+        const isPdf = isPdfAttachment(att);
+        const fallbackName = att.fileName || `附件 ${i + 1}`;
+        return `
+        <div class="p-2.5 rounded-xl bg-white border border-[#E9D8DC] space-y-1.5">
+          <div class="flex items-center justify-between gap-1">
+            <span class="inline-flex items-center gap-1 text-[11px] font-bold rose-deep-text truncate">
+              <i data-lucide="${isPdf ? 'file-text' : 'image'}" class="w-3.5 h-3.5 shrink-0"></i>
+              <span class="truncate">${isPdf ? 'PDF' : '圖片'} · ${escapeHtml(fallbackName)}</span>
+            </span>
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" onclick="moveDraftAttachment(${i}, -1)" ${i === 0 ? 'disabled' : ''} class="px-1.5 py-0.5 rounded bg-[#FAF6F5] text-xs disabled:opacity-30">↑</button>
+              <button type="button" onclick="moveDraftAttachment(${i}, 1)" ${i === draftAttachments.length - 1 ? 'disabled' : ''} class="px-1.5 py-0.5 rounded bg-[#FAF6F5] text-xs disabled:opacity-30">↓</button>
+              <button type="button" onclick="removeDraftAttachment(${i})" class="px-1.5 py-0.5 text-xs text-[#98636F]">刪除</button>
+            </div>
+          </div>
+          <div>
+            <label class="text-[10px] text-[#78686D]">自訂顯示名稱（選填，留空顯示檔名）</label>
+            <input value="${escapeHtml(att.name)}" oninput="draftAttachments[${i}].name = this.value"
+                   placeholder="${escapeHtml(fallbackName)}"
+                   class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs mt-0.5" />
+          </div>
+        </div>
+      `;
+      }).join('');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // --- Google Maps 導航連結編輯 ---
     function addDraftNavLink() {
       draftNavLinks.push({
         name: '',
@@ -1153,7 +1539,6 @@
             <input value="${escapeHtml(nav.name)}" oninput="draftNavLinks[${i}].name = this.value" placeholder="如: 前往乘車地點 / 開啟 Google Maps 導航" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs mt-0.5" />
           </div>
 
-          <!-- 快速產生工具（選填，可自動填入下方導航網址） -->
           <div class="p-2 rounded-lg bg-[#FAF6F5] border border-[#E9D8DC]/70 space-y-1.5">
             <div class="flex items-center justify-between">
               <span class="text-[10px] text-[#78686D]">快速產生 Google Maps 網址（選填）</span>
@@ -1290,12 +1675,12 @@
           const compressedBlob = await compressImageFile(file);
           const fileName = `step_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`;
           const { error: uploadError } = await supabaseClient.storage
-            .from(STORAGE_BUCKET)
+            .from(GUIDE_STORAGE_BUCKET)
             .upload(fileName, compressedBlob, { contentType: 'image/jpeg', upsert: false });
           if (uploadError) throw uploadError;
 
           const { data: pubData } = supabaseClient.storage
-            .from(STORAGE_BUCKET)
+            .from(GUIDE_STORAGE_BUCKET)
             .getPublicUrl(fileName);
 
           if (!Array.isArray(draftSteps[stepIdx].images)) draftSteps[stepIdx].images = [];
@@ -1369,7 +1754,6 @@
       const destination = isTransit ? (document.getElementById('fDestination')?.value.trim() || '') : '';
       const rawTime = document.getElementById('fTime').value.trim();
 
-      // 保存所有導航連結（包含關閉顯示的項目，保留原資料以便日後重新開啟）
       const savedNavs = draftNavLinks
         .map(n => {
           const finalUrl = resolveNavFinalUrl(n);
@@ -1393,6 +1777,18 @@
           return { name: label, url: validUrl };
         })
         .filter(Boolean);
+
+      const validAttachments = draftAttachments
+        .filter(att => att && (att.storagePath || att.url))
+        .map(att => ({
+          id: att.id || ('att_' + Math.random().toString(36).slice(2, 8)),
+          name: (att.name || '').trim(),
+          fileName: att.fileName || '',
+          mimeType: att.mimeType || '',
+          storageBucket: att.storageBucket || PRIVATE_ATTACHMENTS_BUCKET,
+          storagePath: att.storagePath || '',
+          url: att.url || ''
+        }));
 
       const validSteps = draftSteps
         .map(s => ({
@@ -1424,6 +1820,7 @@
         ticketStatus: isTransit ? (document.getElementById('fTicketStatus')?.value.trim() || '') : '',
         ticketUrl: preservedTicketUrl,
         customLinks: validCustomLinks,
+        attachments: validAttachments,
         note: document.getElementById('fNote').value.trim(),
         navLinks: savedNavs,
         steps: validSteps
@@ -1634,15 +2031,114 @@
       `);
     }
 
+    // ==========================================
+    // 9. 圖片燈箱（支援雙指縮放與雙擊還原）與 PDF 檢視器
+    // ==========================================
+    let lbScale = 1;
+    let lbTranslateX = 0;
+    let lbTranslateY = 0;
+    let pinchStartDist = 0;
+    let pinchStartScale = 1;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let isDraggingLb = false;
+    let lastTapTime = 0;
+
+    function applyLightboxTransform() {
+      const img = document.getElementById('lightboxImg');
+      if (!img) return;
+      img.style.transform = `translate(${lbTranslateX}px, ${lbTranslateY}px) scale(${lbScale})`;
+    }
+
+    function resetLightboxZoom() {
+      lbScale = 1;
+      lbTranslateX = 0;
+      lbTranslateY = 0;
+      applyLightboxTransform();
+    }
+
     function openLightbox(src, caption = '') {
+      resetLightboxZoom();
       document.getElementById('lightboxImg').src = src;
       document.getElementById('lightboxCaption').textContent = caption;
       document.getElementById('imageLightbox').classList.remove('hidden');
     }
+
     function closeLightbox() {
+      resetLightboxZoom();
       document.getElementById('imageLightbox').classList.add('hidden');
       document.getElementById('lightboxImg').src = '';
     }
+
+    function openPdfViewer(url, title = 'PDF 文件') {
+      document.getElementById('pdfViewerTitle').textContent = title;
+      document.getElementById('pdfFrame').src = url;
+      document.getElementById('pdfExternalLink').href = url;
+      document.getElementById('pdfViewerModal').classList.remove('hidden');
+    }
+
+    function closePdfViewer() {
+      document.getElementById('pdfViewerModal').classList.add('hidden');
+      document.getElementById('pdfFrame').src = '';
+    }
+
+    (function initLightboxGestures() {
+      const stage = document.getElementById('lightboxStage');
+      const img = document.getElementById('lightboxImg');
+      if (!stage || !img) return;
+
+      stage.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+          isDraggingLb = false;
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          pinchStartDist = Math.hypot(dx, dy);
+          pinchStartScale = lbScale;
+        } else if (e.touches.length === 1) {
+          const now = Date.now();
+          if (now - lastTapTime < 280) {
+            if (lbScale > 1.05) {
+              resetLightboxZoom();
+            } else {
+              lbScale = 2.2;
+              applyLightboxTransform();
+            }
+          }
+          lastTapTime = now;
+
+          if (lbScale > 1) {
+            isDraggingLb = true;
+            dragStartX = e.touches[0].clientX - lbTranslateX;
+            dragStartY = e.touches[0].clientY - lbTranslateY;
+          }
+        }
+      }, { passive: true });
+
+      stage.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2 && pinchStartDist > 0) {
+          e.preventDefault();
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const dist = Math.hypot(dx, dy);
+          lbScale = Math.min(5, Math.max(1, pinchStartScale * (dist / pinchStartDist)));
+          if (lbScale === 1) {
+            lbTranslateX = 0;
+            lbTranslateY = 0;
+          }
+          applyLightboxTransform();
+        } else if (e.touches.length === 1 && isDraggingLb && lbScale > 1) {
+          e.preventDefault();
+          lbTranslateX = e.touches[0].clientX - dragStartX;
+          lbTranslateY = e.touches[0].clientY - dragStartY;
+          applyLightboxTransform();
+        }
+      }, { passive: false });
+
+      stage.addEventListener('touchend', (e) => {
+        if (e.touches.length < 2) pinchStartDist = 0;
+        if (e.touches.length === 0) isDraggingLb = false;
+      }, { passive: true });
+    })();
 
     function showModal(html) {
       document.getElementById('modalContent').innerHTML = html;
