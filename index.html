@@ -300,27 +300,93 @@
         {
           label: "Day 1 (12/20 日)",
           items: [
-            { time: "15:00", categoryType: "住宿", title: "remm Roppongi (雷姆六本木飯店) Check-in", mapQuery: "remm Roppongi", tag: "住宿", note: "六本木站 4a 出口步行約 1 分鐘（推車走日比谷線電梯側）" },
-            { time: "18:30", categoryType: "餐廳", title: "梅丘壽司の美登利 銀座店", mapQuery: "Umegaoka Sushinomidori Ginzaten", tag: "已預約", note: "已預訂 Omakase 套餐，提前 10 分鐘抵達" }
+            {
+              time: "15:00",
+              categoryType: "住宿",
+              title: "remm Roppongi (雷姆六本木飯店) Check-in",
+              tag: "住宿",
+              note: "六本木站 4a 出口步行約 1 分鐘（推車走日比谷線電梯側）",
+              navLinks: [
+                {
+                  name: "開啟 Google Maps 導航",
+                  enabled: true,
+                  mode: "search",
+                  destination: "remm Roppongi",
+                  url: "https://www.google.com/maps/search/?api=1&query=remm%20Roppongi"
+                }
+              ]
+            },
+            {
+              time: "18:30",
+              categoryType: "餐廳",
+              title: "梅丘壽司の美登利 銀座店",
+              tag: "已預約",
+              note: "已預訂 Omakase 套餐，提前 10 分鐘抵達",
+              navLinks: [
+                {
+                  name: "開啟 Google Maps 導航",
+                  enabled: true,
+                  mode: "search",
+                  destination: "Umegaoka Sushinomidori Ginzaten",
+                  url: "https://www.google.com/maps/search/?api=1&query=Umegaoka%20Sushinomidori%20Ginzaten"
+                }
+              ]
+            }
           ]
         },
         {
           label: "Day 2 (12/21 一)",
           items: [
-            { time: "09:30", categoryType: "餐廳", title: "六本木飯店周邊早午餐", mapQuery: "Eggcellent Roppongi Hills", tag: "親子友善", note: "步行 5-6 分鐘內可達" },
-            { time: "18:00", categoryType: "餐廳", title: "淺草今半 (Asakusa Imahan) 壽喜燒", mapQuery: "Asakusa Imahan Kokusai Dori Honten", tag: "預約確認", note: "確認預約分店與時間" }
+            {
+              time: "09:30",
+              categoryType: "餐廳",
+              title: "六本木飯店周邊早午餐",
+              tag: "親子友善",
+              note: "步行 5-6 分鐘內可達",
+              navLinks: []
+            },
+            {
+              time: "18:00",
+              categoryType: "餐廳",
+              title: "淺草今半 (Asakusa Imahan) 壽喜燒",
+              tag: "預約確認",
+              note: "確認預約分店與時間",
+              navLinks: [
+                {
+                  name: "開啟 Google Maps 導航",
+                  enabled: true,
+                  mode: "search",
+                  destination: "Asakusa Imahan Kokusai Dori Honten",
+                  url: "https://www.google.com/maps/search/?api=1&query=Asakusa%20Imahan%20Kokusai%20Dori%20Honten"
+                }
+              ]
+            }
           ]
         },
         {
           label: "Day 3 (12/22 二)",
           items: [
-            { time: "10:00", categoryType: "景點", title: "六本木新城 / 麻布台之丘 散步", mapQuery: "Azabudai Hills", tag: "彈性行程", note: "室內外動線平緩，適合推車" }
+            {
+              time: "10:00",
+              categoryType: "景點",
+              title: "六本木新城 / 麻布台之丘 散步",
+              tag: "彈性行程",
+              note: "室內外動線平緩，適合推車",
+              navLinks: []
+            }
           ]
         },
         {
           label: "Day 4 (12/23 三)",
           items: [
-            { time: "11:00", categoryType: "其他", title: "飯店退房 & 前往機場", mapQuery: "remm Roppongi", tag: "返程", note: "檢查護照、退稅單與隨身物品" }
+            {
+              time: "11:00",
+              categoryType: "其他",
+              title: "飯店退房 & 前往機場",
+              tag: "返程",
+              note: "檢查護照、退稅單與隨身物品",
+              navLinks: []
+            }
           ]
         }
       ],
@@ -500,7 +566,45 @@
     }
 
     // ==========================================
-    // 4. 時間解析、自動排序與車程計算
+    // 4. Google Maps 導航網址解析（不自動依標題/地址生成）
+    // ==========================================
+    function buildGeneratedMapsUrl(nav) {
+      const mode = nav.mode || 'search';
+      const dest = (nav.destination || '').trim();
+      const origin = (nav.origin || '').trim();
+      const travelMode = nav.travelMode || 'transit';
+      if (mode === 'directions') {
+        if (!origin || !dest) return '';
+        return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(dest)}&travelmode=${travelMode}`;
+      }
+      if (!dest && !origin) return '';
+      return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dest || origin)}`;
+    }
+
+    function resolveNavFinalUrl(nav) {
+      if (!nav) return '';
+      const directUrl = normalizeValidUrl(nav.url);
+      if (directUrl) return directUrl;
+      return buildGeneratedMapsUrl(nav);
+    }
+
+    function getVisibleItemNavLinks(item) {
+      if (!Array.isArray(item.navLinks)) return [];
+      return item.navLinks
+        .filter(nav => nav && nav.enabled !== false)
+        .map(nav => {
+          const finalUrl = resolveNavFinalUrl(nav);
+          if (!finalUrl) return null;
+          return {
+            name: (nav.name ? String(nav.name).trim() : '') || '開啟 Google Maps 導航',
+            url: finalUrl
+          };
+        })
+        .filter(Boolean);
+    }
+
+    // ==========================================
+    // 5. 時間解析、自動排序與車程計算
     // ==========================================
     function parseTimeToMinutes(str) {
       if (!str) return 9999;
@@ -549,20 +653,8 @@
       return `約 ${min} 分鐘`;
     }
 
-    function buildNavLinkUrl(nav) {
-      const mode = nav.mode || 'search';
-      const dest = (nav.destination || '').trim();
-      const origin = (nav.origin || '').trim();
-      const travelMode = nav.travelMode || 'transit';
-      if (mode === 'directions' && origin && dest) {
-        return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(dest)}&travelmode=${travelMode}`;
-      }
-      const q = dest || origin || '';
-      return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
-    }
-
     // ==========================================
-    // 5. 渲染行程列表
+    // 6. 渲染行程列表
     // ==========================================
     function renderAll() {
       document.getElementById('tripTitle').textContent = state.tripTitle;
@@ -613,11 +705,7 @@
         const catType = item.categoryType || (item.type === 'transit' ? '交通' : '景點');
         const isTransit = catType === '交通';
         const steps = Array.isArray(item.steps) ? item.steps : [];
-        const navLinks = Array.isArray(item.navLinks) ? item.navLinks : [];
-        const legacyNav = (!navLinks.length && item.mapQuery)
-          ? [{ name: '開啟 Google Maps 導航', mode: 'search', destination: item.mapQuery }]
-          : [];
-        const allNavs = [...navLinks, ...legacyNav];
+        const visibleNavs = getVisibleItemNavLinks(item);
         const customLinks = getItemCustomLinks(item);
 
         const guideKey = `${state.selectedDay}_${idx}`;
@@ -696,14 +784,14 @@
           <!-- 注意事項 / 備註 -->
           ${item.note ? `<p class="text-xs text-[#78686D] leading-relaxed bg-[#FAF6F5] p-2.5 rounded-lg border border-[#E9D8DC]/60 whitespace-pre-line">${escapeHtml(item.note)}</p>` : ''}
 
-          <!-- 多組自訂 Google Maps 導航按鈕 -->
-          ${allNavs.length > 0 ? `
-            <div class="flex flex-wrap gap-1.5 pt-0.5">
-              ${allNavs.map(nav => `
-                <a href="${escapeHtml(buildNavLinkUrl(nav))}" target="_blank" rel="noopener noreferrer"
+          <!-- Google Maps 導航按鈕（僅顯示已設定有效網址且開啟顯示的項目；未設定或關閉時完全不佔位） -->
+          ${visibleNavs.length > 0 ? `
+            <div class="flex flex-wrap gap-1.5">
+              ${visibleNavs.map(nav => `
+                <a href="${escapeHtml(nav.url)}" target="_blank" rel="noopener noreferrer"
                    class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl rose-light rose-deep-text text-xs font-bold active:opacity-80">
                   <i data-lucide="navigation" class="w-3.5 h-3.5 shrink-0"></i>
-                  <span>${escapeHtml(nav.name || 'Google Maps 導航')}</span>
+                  <span>${escapeHtml(nav.name)}</span>
                 </a>
               `).join('')}
             </div>
@@ -711,7 +799,7 @@
 
           <!-- 多組自訂外部連結 -->
           ${customLinks.length > 0 ? `
-            <div class="flex flex-wrap gap-1.5 pt-0.5">
+            <div class="flex flex-wrap gap-1.5">
               ${customLinks.map(lk => `
                 <a href="${escapeHtml(lk.url)}" target="_blank" rel="noopener noreferrer"
                    class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl rose-light rose-deep-text text-xs font-bold active:opacity-80">
@@ -810,7 +898,7 @@
     }
 
     // ==========================================
-    // 6. 行程新增／編輯 Modal
+    // 7. 行程新增／編輯 Modal
     // ==========================================
     let editingIndex = null;
     let draftCategoryType = '景點';
@@ -824,10 +912,17 @@
       const item = isEdit ? JSON.parse(JSON.stringify(state.days[state.selectedDay].items[idx])) : {};
       draftCategoryType = item.categoryType || (item.type === 'transit' ? '交通' : '景點');
 
-      if (Array.isArray(item.navLinks) && item.navLinks.length > 0) {
-        draftNavLinks = item.navLinks;
-      } else if (item.mapQuery) {
-        draftNavLinks = [{ name: '開啟 Google Maps 導航', mode: 'search', origin: '', destination: item.mapQuery, travelMode: 'transit' }];
+      // 僅載入既有明確儲存的 navLinks（不因標題或地址自動生成）
+      if (Array.isArray(item.navLinks)) {
+        draftNavLinks = item.navLinks.map(n => ({
+          name: (n && n.name) || '',
+          enabled: n && n.enabled !== false,
+          mode: (n && n.mode) || 'search',
+          origin: (n && n.origin) || '',
+          destination: (n && n.destination) || '',
+          travelMode: (n && n.travelMode) || 'transit',
+          url: (n && n.url) || buildGeneratedMapsUrl(n || {})
+        }));
       } else {
         draftNavLinks = [];
       }
@@ -947,7 +1042,16 @@
             <textarea id="fNote" rows="2" placeholder="輸入注意事項、訂位代號或親子提醒..." class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40] mt-0.5">${escapeHtml(item.note || '')}</textarea>
           </div>
 
-          <!-- 多組自訂連結（適用所有行程類型，與購票狀態分開管理） -->
+          <!-- 1. Google Maps 導航連結（選填、可開啟/關閉顯示、自訂名稱、修改網址、刪除） -->
+          <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold rose-deep-text">🗺️ Google Maps 導航連結（選填）</span>
+              <button type="button" onclick="addDraftNavLink()" class="text-xs px-2.5 py-1 rounded-lg rose-light rose-deep-text font-bold">＋ 新增導航</button>
+            </div>
+            <div id="draftNavsContainer" class="space-y-2"></div>
+          </div>
+
+          <!-- 2. 自訂連結（獨立管理） -->
           <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2">
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold rose-deep-text">🔗 自訂連結</span>
@@ -956,16 +1060,7 @@
             <div id="draftCustomLinksContainer" class="space-y-2"></div>
           </div>
 
-          <!-- 多組自訂 Google Maps 導航連結 -->
-          <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold rose-deep-text">🗺️ Google Maps 導航連結</span>
-              <button type="button" onclick="addDraftNavLink()" class="text-xs px-2.5 py-1 rounded-lg rose-light rose-deep-text font-bold">＋ 新增導航</button>
-            </div>
-            <div id="draftNavsContainer" class="space-y-2"></div>
-          </div>
-
-          <!-- 圖文導航步驟 -->
+          <!-- 3. 圖文導航步驟（獨立管理） -->
           <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2.5">
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold rose-deep-text">📸 圖文導航步驟</span>
@@ -981,8 +1076,8 @@
         </div>
       `);
 
-      renderDraftCustomLinks();
       renderDraftNavs();
+      renderDraftCustomLinks();
       renderDraftSteps();
     }
 
@@ -1000,7 +1095,99 @@
       if (titleLabel) titleLabel.textContent = tp === '交通' ? '交通名稱 *' : '行程名稱 *';
     }
 
-    // --- 自訂外部連結編輯（支援新增、編輯、刪除、排序） ---
+    // --- Google Maps 導航連結編輯（開啟/關閉顯示、自訂名稱、修改網址、刪除） ---
+    function addDraftNavLink() {
+      draftNavLinks.push({
+        name: '',
+        enabled: true,
+        mode: 'search',
+        origin: '',
+        destination: '',
+        travelMode: 'transit',
+        url: ''
+      });
+      renderDraftNavs();
+    }
+    function removeDraftNavLink(i) {
+      draftNavLinks.splice(i, 1);
+      renderDraftNavs();
+    }
+    function toggleDraftNavEnabled(i) {
+      draftNavLinks[i].enabled = !draftNavLinks[i].enabled;
+      renderDraftNavs();
+    }
+    function syncNavUrlFromBuilder(i) {
+      const nav = draftNavLinks[i];
+      if (!nav) return;
+      const generated = buildGeneratedMapsUrl(nav);
+      if (generated) {
+        nav.url = generated;
+        const urlInput = document.getElementById(`navUrlInput_${i}`);
+        if (urlInput) urlInput.value = generated;
+      }
+    }
+    function renderDraftNavs() {
+      const container = document.getElementById('draftNavsContainer');
+      if (!container) return;
+      if (draftNavLinks.length === 0) {
+        container.innerHTML = `<p class="text-[11px] text-[#78686D]">未設定導航連結時，卡片不會顯示導航按鈕；需要時點右上角「＋ 新增導航」。</p>`;
+        return;
+      }
+      container.innerHTML = draftNavLinks.map((nav, i) => {
+        const isEnabled = nav.enabled !== false;
+        return `
+        <div class="p-2.5 rounded-xl bg-white border ${isEnabled ? 'border-[#E9D8DC]' : 'border-[#E9D8DC] opacity-75'} space-y-2">
+          <div class="flex items-center justify-between gap-1.5">
+            <button type="button" onclick="toggleDraftNavEnabled(${i})"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition ${
+                      isEnabled ? 'rose-bg text-white' : 'bg-[#FAF6F5] text-[#78686D] border border-[#E9D8DC]'
+                    }">
+              <i data-lucide="${isEnabled ? 'eye' : 'eye-off'}" class="w-3.5 h-3.5"></i>
+              <span>${isEnabled ? '顯示中' : '已關閉顯示'}</span>
+            </button>
+            <button type="button" onclick="removeDraftNavLink(${i})" class="text-xs text-[#98636F] px-1.5 py-1">刪除</button>
+          </div>
+
+          <div>
+            <label class="text-[11px] text-[#78686D]">按鈕顯示名稱</label>
+            <input value="${escapeHtml(nav.name)}" oninput="draftNavLinks[${i}].name = this.value" placeholder="如: 前往乘車地點 / 開啟 Google Maps 導航" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs mt-0.5" />
+          </div>
+
+          <!-- 快速產生工具（選填，可自動填入下方導航網址） -->
+          <div class="p-2 rounded-lg bg-[#FAF6F5] border border-[#E9D8DC]/70 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] text-[#78686D]">快速產生 Google Maps 網址（選填）</span>
+              <select onchange="draftNavLinks[${i}].mode = this.value; syncNavUrlFromBuilder(${i}); renderDraftNavs();" class="px-2 py-0.5 border border-[#E9D8DC] rounded text-[11px] bg-white">
+                <option value="search" ${nav.mode !== 'directions' ? 'selected' : ''}>地點搜尋</option>
+                <option value="directions" ${nav.mode === 'directions' ? 'selected' : ''}>起點→終點路線</option>
+              </select>
+            </div>
+            ${nav.mode === 'directions' ? `
+              <div class="grid grid-cols-2 gap-1.5">
+                <input value="${escapeHtml(nav.origin)}" oninput="draftNavLinks[${i}].origin = this.value; syncNavUrlFromBuilder(${i});" placeholder="起點" class="px-2 py-1 border border-[#E9D8DC] rounded text-xs bg-white" />
+                <input value="${escapeHtml(nav.destination)}" oninput="draftNavLinks[${i}].destination = this.value; syncNavUrlFromBuilder(${i});" placeholder="終點" class="px-2 py-1 border border-[#E9D8DC] rounded text-xs bg-white" />
+              </div>
+              <select onchange="draftNavLinks[${i}].travelMode = this.value; syncNavUrlFromBuilder(${i});" class="w-full px-2 py-1 border border-[#E9D8DC] rounded text-xs bg-white">
+                <option value="transit" ${nav.travelMode === 'transit' ? 'selected' : ''}>🚃 大眾運輸</option>
+                <option value="walking" ${nav.travelMode === 'walking' ? 'selected' : ''}>🚶 步行</option>
+                <option value="driving" ${nav.travelMode === 'driving' ? 'selected' : ''}>🚗 開車</option>
+              </select>
+            ` : `
+              <input value="${escapeHtml(nav.destination)}" oninput="draftNavLinks[${i}].destination = this.value; syncNavUrlFromBuilder(${i});" placeholder="輸入地點名稱或地址以產生網址" class="w-full px-2 py-1 border border-[#E9D8DC] rounded text-xs bg-white" />
+            `}
+          </div>
+
+          <div>
+            <label class="text-[11px] text-[#78686D]">導航網址（可直接貼上或修改）</label>
+            <input id="navUrlInput_${i}" value="${escapeHtml(nav.url)}" oninput="draftNavLinks[${i}].url = this.value" placeholder="https://www.google.com/maps/..." class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs mt-0.5 font-mono" />
+          </div>
+        </div>
+      `;
+      }).join('');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // --- 自訂外部連結編輯 ---
     function addDraftCustomLink() {
       draftCustomLinks.push({ name: '', url: '' });
       renderDraftCustomLinks();
@@ -1036,49 +1223,6 @@
           </div>
           <input value="${escapeHtml(lk.name)}" oninput="draftCustomLinks[${i}].name = this.value" placeholder="按鈕顯示名稱（未填預設為「開啟連結」）" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs" />
           <input value="${escapeHtml(lk.url)}" oninput="draftCustomLinks[${i}].url = this.value" placeholder="連結網址（如 https://...）" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs" />
-        </div>
-      `).join('');
-    }
-
-    // --- 導航連結編輯 ---
-    function addDraftNavLink() {
-      draftNavLinks.push({ name: '', mode: 'search', origin: '', destination: '', travelMode: 'transit' });
-      renderDraftNavs();
-    }
-    function removeDraftNavLink(i) {
-      draftNavLinks.splice(i, 1);
-      renderDraftNavs();
-    }
-    function renderDraftNavs() {
-      const container = document.getElementById('draftNavsContainer');
-      if (!container) return;
-      if (draftNavLinks.length === 0) {
-        container.innerHTML = `<p class="text-[11px] text-[#78686D]">可新增「前往乘車地點」、「前往飯店」或「開啟轉乘路線」。</p>`;
-        return;
-      }
-      container.innerHTML = draftNavLinks.map((nav, i) => `
-        <div class="p-2.5 rounded-xl bg-white border border-[#E9D8DC] space-y-1.5">
-          <div class="flex gap-1.5 items-center">
-            <input value="${escapeHtml(nav.name)}" oninput="draftNavLinks[${i}].name = this.value" placeholder="按鈕名稱 (如 前往乘車地點)" class="flex-1 px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs" />
-            <select onchange="draftNavLinks[${i}].mode = this.value; renderDraftNavs();" class="px-2 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white">
-              <option value="search" ${nav.mode !== 'directions' ? 'selected' : ''}>地點搜尋</option>
-              <option value="directions" ${nav.mode === 'directions' ? 'selected' : ''}>起點→終點路線</option>
-            </select>
-            <button type="button" onclick="removeDraftNavLink(${i})" class="text-xs text-[#98636F] px-1">✕</button>
-          </div>
-          ${nav.mode === 'directions' ? `
-            <div class="grid grid-cols-2 gap-1.5">
-              <input value="${escapeHtml(nav.origin)}" oninput="draftNavLinks[${i}].origin = this.value" placeholder="起點" class="px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs" />
-              <input value="${escapeHtml(nav.destination)}" oninput="draftNavLinks[${i}].destination = this.value" placeholder="終點" class="px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs" />
-            </div>
-            <select onchange="draftNavLinks[${i}].travelMode = this.value" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white">
-              <option value="transit" ${nav.travelMode === 'transit' ? 'selected' : ''}>🚃 大眾運輸</option>
-              <option value="walking" ${nav.travelMode === 'walking' ? 'selected' : ''}>🚶 步行</option>
-              <option value="driving" ${nav.travelMode === 'driving' ? 'selected' : ''}>🚗 開車</option>
-            </select>
-          ` : `
-            <input value="${escapeHtml(nav.destination)}" oninput="draftNavLinks[${i}].destination = this.value" placeholder="輸入地點或關鍵字" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs" />
-          `}
         </div>
       `).join('');
     }
@@ -1225,6 +1369,22 @@
       const destination = isTransit ? (document.getElementById('fDestination')?.value.trim() || '') : '';
       const rawTime = document.getElementById('fTime').value.trim();
 
+      // 保存所有導航連結（包含關閉顯示的項目，保留原資料以便日後重新開啟）
+      const savedNavs = draftNavLinks
+        .map(n => {
+          const finalUrl = resolveNavFinalUrl(n);
+          return {
+            name: (n.name || '').trim(),
+            enabled: n.enabled !== false,
+            mode: n.mode === 'directions' ? 'directions' : 'search',
+            origin: (n.origin || '').trim(),
+            destination: (n.destination || '').trim(),
+            travelMode: n.travelMode || 'transit',
+            url: finalUrl
+          };
+        })
+        .filter(n => n.url || n.name || n.destination || n.origin);
+
       const validCustomLinks = draftCustomLinks
         .map(lk => {
           const validUrl = normalizeValidUrl(lk && lk.url);
@@ -1233,16 +1393,6 @@
           return { name: label, url: validUrl };
         })
         .filter(Boolean);
-
-      const validNavs = draftNavLinks
-        .filter(n => (n.name || '').trim() || (n.destination || '').trim() || (n.origin || '').trim())
-        .map(n => ({
-          name: (n.name || '').trim() || '開啟 Google Maps 導航',
-          mode: n.mode === 'directions' ? 'directions' : 'search',
-          origin: (n.origin || '').trim(),
-          destination: (n.destination || '').trim(),
-          travelMode: n.travelMode || 'transit'
-        }));
 
       const validSteps = draftSteps
         .map(s => ({
@@ -1264,7 +1414,6 @@
         title,
         origin,
         destination,
-        mapQuery: destination || title,
         departTime,
         arriveTime,
         vehicle: isTransit ? (document.getElementById('fVehicle')?.value.trim() || '') : '',
@@ -1276,7 +1425,7 @@
         ticketUrl: preservedTicketUrl,
         customLinks: validCustomLinks,
         note: document.getElementById('fNote').value.trim(),
-        navLinks: validNavs,
+        navLinks: savedNavs,
         steps: validSteps
       };
 
@@ -1295,7 +1444,7 @@
     }
 
     // ==========================================
-    // 7. 飯店憑證、匯率與記帳（完全保留）
+    // 8. 飯店憑證、匯率與記帳（完全保留）
     // ==========================================
     function renderInfos() {
       const list = document.getElementById('infoList');
