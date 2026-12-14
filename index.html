@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
   <style>
     body {
-      font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: 'Noto+Sans+TC', -apple-system, BlinkMacSystemFont, sans-serif;
       background-color: #FAF6F5;
       color: #493D40;
       padding-bottom: 85px;
@@ -57,6 +57,34 @@
     <!-- ==================== 分頁 1：行程與導航 ==================== -->
     <section id="tab-itinerary" class="space-y-4">
       <div class="grid grid-cols-4 gap-1.5" id="dayTabs"></div>
+
+      <!-- 順序調整與批次移動工具列 -->
+      <div class="flex items-center justify-between gap-2 px-1">
+        <button type="button" onclick="toggleReorderBatchMode()" id="reorderBatchToggleBtn"
+                class="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-xl border border-[#E9D8DC] bg-white text-[#78686D] font-medium active:bg-[#F2E3E6]">
+          <i data-lucide="arrow-up-down" class="w-3.5 h-3.5 rose-deep-text"></i>
+          <span>調整順序／批次移動</span>
+        </button>
+        <span id="batchCountHint" class="hidden text-xs font-bold rose-deep-text">已選 0 項</span>
+      </div>
+
+      <!-- 批次移動操作列（僅在調整順序／批次移動模式且有勾選項目時顯示） -->
+      <div id="batchActionBar" class="hidden card p-3 bg-[#FAF6F5] border-[#B7808B] space-y-2.5">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-bold text-[#493D40]" id="batchSelectedLabel">已勾選 0 張行程</span>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="selectAllDayItems()" class="text-[#98636F] underline font-medium">全選</button>
+            <button type="button" onclick="clearBatchSelection()" class="text-[#78686D] underline">取消勾選</button>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <select id="batchTargetDaySelect" class="flex-1 px-2.5 py-2 rounded-xl border border-[#E9D8DC] bg-white text-xs text-[#493D40] font-medium"></select>
+          <button type="button" onclick="executeBatchMove()" class="px-3.5 py-2 rounded-xl rose-bg text-white text-xs font-bold shrink-0 active:opacity-90">
+            批次移動
+          </button>
+        </div>
+      </div>
+
       <div id="itineraryList" class="space-y-3.5"></div>
       <button onclick="openItineraryModal()" class="w-full py-3.5 rounded-xl border border-dashed border-[#B7808B] bg-white/70 text-[#98636F] font-medium text-sm flex items-center justify-center gap-1.5 active:bg-[#F2E3E6]">
         <i data-lucide="plus" class="w-4 h-4"></i>
@@ -318,31 +346,6 @@
       btn.textContent = '⏳ 下載中...';
       try {
         localStorage.setItem('travel_pocket_cache', JSON.stringify(state));
-        const tasks = []; // { cacheKey, fetchUrl }
-        const seenKeys = new Set();
-
-        state.days.forEach(d => {
-          (d.items || []).forEach(item => {
-            (item.steps || []).forEach(step => {
-              const stepImgs = Array.isArray(step.images) ? step.images : (step.imageUrl ? [step.imageUrl] : []);
-              stepImgs.forEach(u => {
-                if (u && u.startsWith('http') && !seenKeys.has(u)) {
-                  seenKeys.add(u);
-                  tasks.push({ cacheKey: u, fetchUrl: u });
-                }
-              });
-            });
-            (item.attachments || []).forEach(async (att) => {
-              const key = getAttachmentCacheKey(att);
-              if (!key || seenKeys.has(key)) return;
-              seenKeys.add(key);
-              const url = await resolveAttachmentAccessibleUrl(att);
-              if (url) tasks.push({ cacheKey: key, fetchUrl: url });
-            });
-          });
-        });
-
-        // 確保所有附件的 Signed URL 先解析完畢
         const resolvedTasks = [];
         for (const d of state.days) {
           for (const item of (d.items || [])) {
@@ -528,6 +531,9 @@
     let state = JSON.parse(localStorage.getItem('travel_pocket_cache')) || JSON.parse(JSON.stringify(DEFAULT_DATA));
     const expandedGuides = {};
     const expandedAttachments = {};
+    let openCardMenuKey = null;
+    let isReorderBatchMode = false;
+    let batchSelectedIndices = new Set();
 
     function setSyncStatus(status, text) {
       const badge = document.getElementById('syncBadge');
@@ -593,6 +599,7 @@
     async function resetToDefault() {
       if (confirm("確定要重置為預設資料嗎？雲端上的紀錄也會被覆蓋喔。")) {
         state = JSON.parse(JSON.stringify(DEFAULT_DATA));
+        batchSelectedIndices.clear();
         renderAll();
         await saveState();
       }
@@ -709,7 +716,7 @@
     }
 
     // ==========================================
-    // 5. 時間解析、自動排序與車程計算
+    // 5. 時間解析與車程計算
     // ==========================================
     function parseTimeToMinutes(str) {
       if (!str) return 9999;
@@ -726,21 +733,6 @@
       if (s.includes('晚')) return 1080;
       if (s.includes('夜') || s.includes('深夜')) return 1260;
       return 9500;
-    }
-
-    function getItemStartMinutes(item) {
-      const candidate = (item.categoryType === '交通' && item.departTime) ? item.departTime : item.time;
-      return parseTimeToMinutes(candidate);
-    }
-
-    function autoSortCurrentDayItems(items) {
-      return items
-        .map((it, origIdx) => ({ it, origIdx }))
-        .sort((a, b) => {
-          const diff = getItemStartMinutes(a.it) - getItemStartMinutes(b.it);
-          return diff !== 0 ? diff : a.origIdx - b.origIdx;
-        })
-        .map(x => x.it);
     }
 
     function calcDurationText(startStr, endStr) {
@@ -766,7 +758,236 @@
     }
 
     // ==========================================
-    // 6. 渲染行程列表
+    // 6. 跨日期行程管理（移動、複製、批次移動與固定日期提醒）
+    // ==========================================
+    function cloneItineraryItem(item) {
+      return JSON.parse(JSON.stringify(item));
+    }
+
+    function getFixedDateItemsSummary(items) {
+      const fixedTypes = new Set(['航班', '住宿']);
+      const keywords = ['預約', '訂位', '票券', '門票', '機票', '車票', '航班', 'Check-in', 'check-in', '預約確認', 'Omakase', '預訂'];
+      return (items || []).filter(it => {
+        if (!it) return false;
+        const cat = it.categoryType || (it.type === 'transit' ? '交通' : '');
+        if (fixedTypes.has(cat)) return true;
+        const combined = `${it.title || ''} ${it.tag || ''} ${it.note || ''} ${it.ticketStatus || ''}`;
+        return keywords.some(kw => combined.includes(kw));
+      });
+    }
+
+    function confirmFixedDateWarningIfNeeded(items, actionLabel, targetDayLabel) {
+      const flagged = getFixedDateItemsSummary(items);
+      if (flagged.length === 0) return true;
+      const names = flagged.map(x => `・${x.title || '未命名行程'}`).join('\n');
+      return confirm(
+        `⚠️ 固定日期提醒（${actionLabel}至 ${targetDayLabel}）：\n` +
+        `以下行程可能涉及固定日期的航班、飯店、餐廳預約或票券：\n${names}\n\n` +
+        `系統不會自動修改任何預約或票券資訊，請確認實際預約日期是否相符。要繼續${actionLabel}嗎？`
+      );
+    }
+
+    function toggleCardActionMenu(dayIdx, itemIdx, ev) {
+      if (ev) ev.stopPropagation();
+      const key = `${dayIdx}_${itemIdx}`;
+      openCardMenuKey = (openCardMenuKey === key) ? null : key;
+      renderItinerary();
+    }
+
+    function openMoveOrCopyModal(mode, itemIdx) {
+      openCardMenuKey = null;
+      const dayIdx = state.selectedDay;
+      const item = state.days?.[dayIdx]?.items?.[itemIdx];
+      if (!item) return;
+      const isMove = mode === 'move';
+      const currentDayLabel = state.days[dayIdx]?.label || `Day ${dayIdx + 1}`;
+
+      const dayOptionsHtml = state.days.map((d, idx) => {
+        const isCurrent = idx === dayIdx;
+        const disabledAttr = (isMove && isCurrent) ? 'disabled' : '';
+        const selectedAttr = (!isMove && isCurrent) || (isMove && !isCurrent && idx === (dayIdx + 1 < state.days.length ? dayIdx + 1 : 0)) ? 'selected' : '';
+        return `
+          <option value="${idx}" ${disabledAttr} ${selectedAttr}>
+            ${escapeHtml(d.label)}${isCurrent ? '（目前所在日期）' : ''}
+          </option>
+        `;
+      }).join('');
+
+      showModal(`
+        <div class="flex items-center justify-between pb-2 border-b border-[#E9D8DC]">
+          <h3 class="font-bold text-base text-[#493D40]">${isMove ? '移動至其他日期' : '複製至其他日期'}</h3>
+          <button type="button" onclick="forceCloseModal()" class="text-[#78686D] p-1">✕</button>
+        </div>
+        <div class="space-y-3 text-sm">
+          <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-1">
+            <div class="text-[11px] text-[#78686D]">目前所在日期：${escapeHtml(currentDayLabel)}</div>
+            <div class="font-bold text-[#493D40]">${escapeHtml(item.title || '')}</div>
+          </div>
+
+          <div>
+            <label class="text-xs font-bold text-[#493D40] block mb-1">選擇目標日期</label>
+            <select id="crossDayTargetSelect" class="w-full px-3 py-2.5 rounded-xl border border-[#E9D8DC] bg-white text-sm text-[#493D40]">
+              ${dayOptionsHtml}
+            </select>
+            <p class="text-[11px] text-[#78686D] mt-1.5">
+              ${isMove
+                ? '移動後原日期不再顯示此行程，並預設放置於目標日期清單最下方。'
+                : '複製後保留原日期行程，並於目標日期建立可獨立編輯的副本（預設放於清單最下方）。'}
+            </p>
+          </div>
+
+          <div class="flex gap-2 pt-2">
+            <button type="button" onclick="forceCloseModal()" class="flex-1 py-2.5 rounded-xl bg-[#FAF6F5] text-[#78686D] font-medium border border-[#E9D8DC]">取消</button>
+            <button type="button" onclick="executeSingleMoveOrCopy('${mode}', ${itemIdx})" class="flex-1 py-2.5 rounded-xl rose-bg text-white font-bold">
+              確認${isMove ? '移動' : '複製'}
+            </button>
+          </div>
+        </div>
+      `);
+    }
+
+    async function executeSingleMoveOrCopy(mode, itemIdx) {
+      const sel = document.getElementById('crossDayTargetSelect');
+      if (!sel) return;
+      const targetDayIdx = parseInt(sel.value, 10);
+      const sourceDayIdx = state.selectedDay;
+      if (isNaN(targetDayIdx) || !state.days[targetDayIdx]) return;
+      if (mode === 'move' && targetDayIdx === sourceDayIdx) {
+        alert('請選擇與目前所在日期不同的目標日期。');
+        return;
+      }
+
+      const sourceItems = state.days[sourceDayIdx]?.items || [];
+      const targetItem = sourceItems[itemIdx];
+      if (!targetItem) return;
+
+      const actionLabel = mode === 'move' ? '移動' : '複製';
+      const targetDayLabel = state.days[targetDayIdx]?.label || `Day ${targetDayIdx + 1}`;
+      if (!confirmFixedDateWarningIfNeeded([targetItem], actionLabel, targetDayLabel)) return;
+
+      if (!Array.isArray(state.days[targetDayIdx].items)) {
+        state.days[targetDayIdx].items = [];
+      }
+
+      const cloned = cloneItineraryItem(targetItem);
+      if (mode === 'move') {
+        sourceItems.splice(itemIdx, 1);
+        state.days[targetDayIdx].items.push(cloned);
+      } else {
+        state.days[targetDayIdx].items.push(cloned);
+      }
+
+      batchSelectedIndices.clear();
+      forceCloseModal();
+      renderItinerary();
+      await saveState();
+    }
+
+    function toggleReorderBatchMode() {
+      isReorderBatchMode = !isReorderBatchMode;
+      batchSelectedIndices.clear();
+      openCardMenuKey = null;
+      renderItinerary();
+    }
+
+    function toggleBatchItemSelection(idx) {
+      if (batchSelectedIndices.has(idx)) {
+        batchSelectedIndices.delete(idx);
+      } else {
+        batchSelectedIndices.add(idx);
+      }
+      renderItinerary();
+    }
+
+    function selectAllDayItems() {
+      const items = state.days?.[state.selectedDay]?.items || [];
+      batchSelectedIndices = new Set(items.map((_, idx) => idx));
+      renderItinerary();
+    }
+
+    function clearBatchSelection() {
+      batchSelectedIndices.clear();
+      renderItinerary();
+    }
+
+    function refreshBatchBarUI() {
+      const toggleBtn = document.getElementById('reorderBatchToggleBtn');
+      const hintEl = document.getElementById('batchCountHint');
+      const barEl = document.getElementById('batchActionBar');
+      const labelEl = document.getElementById('batchSelectedLabel');
+      const selectEl = document.getElementById('batchTargetDaySelect');
+
+      if (!toggleBtn || !hintEl || !barEl || !labelEl || !selectEl) return;
+
+      if (!isReorderBatchMode) {
+        toggleBtn.className = "inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-xl border border-[#E9D8DC] bg-white text-[#78686D] font-medium active:bg-[#F2E3E6]";
+        hintEl.classList.add('hidden');
+        barEl.classList.add('hidden');
+        return;
+      }
+
+      toggleBtn.className = "inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-xl border border-[#B7808B] rose-light rose-deep-text font-bold";
+      const count = batchSelectedIndices.size;
+      hintEl.textContent = `排序／批次模式 · 已選 ${count} 項`;
+      hintEl.classList.remove('hidden');
+
+      if (count === 0) {
+        barEl.classList.add('hidden');
+        return;
+      }
+
+      barEl.classList.remove('hidden');
+      labelEl.textContent = `已勾選 ${count} 張行程（保留原順序追加至目標日期最下方）`;
+
+      const currentDayIdx = state.selectedDay;
+      const defaultTarget = state.days.findIndex((_, idx) => idx !== currentDayIdx);
+      selectEl.innerHTML = state.days.map((d, idx) => {
+        const isCurrent = idx === currentDayIdx;
+        return `<option value="${idx}" ${isCurrent ? 'disabled' : (idx === defaultTarget ? 'selected' : '')}>${escapeHtml(d.label)}${isCurrent ? '（目前所在日期）' : ''}</option>`;
+      }).join('');
+    }
+
+    async function executeBatchMove() {
+      if (batchSelectedIndices.size === 0) return;
+      const selectEl = document.getElementById('batchTargetDaySelect');
+      const targetDayIdx = parseInt(selectEl?.value, 10);
+      const sourceDayIdx = state.selectedDay;
+
+      if (isNaN(targetDayIdx) || !state.days[targetDayIdx] || targetDayIdx === sourceDayIdx) {
+        alert('請選擇與目前所在日期不同的目標日期。');
+        return;
+      }
+
+      const sourceItems = state.days[sourceDayIdx]?.items || [];
+      const sortedIndices = Array.from(batchSelectedIndices)
+        .filter(i => i >= 0 && i < sourceItems.length)
+        .sort((a, b) => a - b);
+
+      if (sortedIndices.length === 0) return;
+
+      const selectedItems = sortedIndices.map(i => sourceItems[i]);
+      const targetDayLabel = state.days[targetDayIdx]?.label || `Day ${targetDayIdx + 1}`;
+      if (!confirmFixedDateWarningIfNeeded(selectedItems, '批次移動', targetDayLabel)) return;
+
+      if (!Array.isArray(state.days[targetDayIdx].items)) {
+        state.days[targetDayIdx].items = [];
+      }
+
+      const indexSet = new Set(sortedIndices);
+      const remainingItems = sourceItems.filter((_, idx) => !indexSet.has(idx));
+      const clonedBatch = selectedItems.map(it => cloneItineraryItem(it));
+
+      state.days[sourceDayIdx].items = remainingItems;
+      state.days[targetDayIdx].items.push(...clonedBatch);
+
+      batchSelectedIndices.clear();
+      isReorderBatchMode = false;
+      renderItinerary();
+      await saveState();
+    }
+
+    // ==========================================
+    // 7. 渲染行程列表
     // ==========================================
     function renderAll() {
       document.getElementById('tripTitle').textContent = state.tripTitle;
@@ -826,6 +1047,8 @@
         `;
       }).join('');
 
+      refreshBatchBarUI();
+
       const list = document.getElementById('itineraryList');
       const currentDay = state.days[state.selectedDay] || { items: [] };
       const items = currentDay.items || [];
@@ -846,6 +1069,8 @@
         const secKey = `${state.selectedDay}_${idx}`;
         const isGuideOpen = !!expandedGuides[secKey];
         const isAttOpen = !!expandedAttachments[secKey];
+        const isMenuOpen = openCardMenuKey === secKey;
+        const isChecked = batchSelectedIndices.has(idx);
 
         const durationStr = isTransit ? calcDurationText(item.departTime, item.arriveTime) : '';
         const hasLeftRight = isTransit && (item.origin || item.destination || item.departTime || item.arriveTime);
@@ -863,23 +1088,50 @@
           : (item.time || '彈性');
 
         return `
-        <div class="card p-4 space-y-3 relative">
-          <!-- 頂部標籤與排序/編輯/刪除 -->
+        <div class="card p-4 space-y-3 relative ${isChecked ? 'ring-2 ring-[#B7808B] bg-[#FAF6F5]/40' : ''}">
+          <!-- 頂部標籤與排序／跨日選單／編輯／刪除 -->
           <div class="flex items-start justify-between gap-2">
             <div class="flex items-center flex-wrap gap-1.5">
+              ${isReorderBatchMode ? `
+                <button type="button" onclick="toggleBatchItemSelection(${idx})"
+                        class="w-5 h-5 rounded-md border flex items-center justify-center transition ${
+                          isChecked ? 'rose-bg border-[#B7808B] text-white' : 'bg-white border-[#B7808B]'
+                        }" aria-label="勾選行程">
+                  ${isChecked ? '<span class="text-xs font-bold leading-none">✓</span>' : ''}
+                </button>
+              ` : ''}
               <span class="px-2.5 py-0.5 rounded-md rose-light rose-deep-text font-bold text-xs">${escapeHtml(badgeTime)}</span>
               <span class="px-2.5 py-0.5 rounded-md rose-light rose-deep-text font-medium text-xs">${escapeHtml(catType)}</span>
               ${item.tag ? `<span class="px-2.5 py-0.5 rounded-md rose-light rose-deep-text font-medium text-xs">${escapeHtml(item.tag)}</span>` : ''}
             </div>
-            <div class="flex items-center gap-1.5 shrink-0">
+            <div class="flex items-center gap-1 shrink-0 relative">
               <button onclick="moveItineraryItem(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="上移" class="p-1 rounded bg-[#FAF6F5] text-[#78686D] disabled:opacity-30 active:bg-[#F2E3E6]">
                 <i data-lucide="chevron-up" class="w-3.5 h-3.5"></i>
               </button>
               <button onclick="moveItineraryItem(${idx}, 1)" ${idx === items.length - 1 ? 'disabled' : ''} title="下移" class="p-1 rounded bg-[#FAF6F5] text-[#78686D] disabled:opacity-30 active:bg-[#F2E3E6]">
                 <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
               </button>
+              <button type="button" onclick="toggleCardActionMenu(${state.selectedDay}, ${idx}, event)" title="跨日期操作"
+                      class="p-1 rounded bg-[#FAF6F5] text-[#98636F] active:bg-[#F2E3E6]">
+                <i data-lucide="more-horizontal" class="w-3.5 h-3.5"></i>
+              </button>
               <button onclick="openItineraryModal(${idx})" class="text-xs text-[#78686D] hover:text-[#98636F] px-1">編輯</button>
               <button onclick="deleteItinerary(${idx})" class="text-xs text-[#A6959A] hover:text-[#98636F] px-0.5">刪除</button>
+
+              ${isMenuOpen ? `
+                <div class="absolute right-0 top-7 z-20 w-44 rounded-xl bg-white border border-[#E9D8DC] shadow-lg py-1 text-xs">
+                  <button type="button" onclick="openMoveOrCopyModal('move', ${idx})"
+                          class="w-full px-3 py-2 text-left text-[#493D40] hover:bg-[#FAF6F5] flex items-center gap-2 font-medium">
+                    <i data-lucide="calendar-arrow-right" class="w-3.5 h-3.5 rose-deep-text"></i>
+                    <span>移動至其他日期</span>
+                  </button>
+                  <button type="button" onclick="openMoveOrCopyModal('copy', ${idx})"
+                          class="w-full px-3 py-2 text-left text-[#493D40] hover:bg-[#FAF6F5] flex items-center gap-2 font-medium">
+                    <i data-lucide="copy-plus" class="w-3.5 h-3.5 rose-deep-text"></i>
+                    <span>複製至其他日期</span>
+                  </button>
+                </div>
+              ` : ''}
             </div>
           </div>
 
@@ -1062,6 +1314,8 @@
 
     function selectDay(idx) {
       state.selectedDay = idx;
+      batchSelectedIndices.clear();
+      openCardMenuKey = null;
       localStorage.setItem('travel_pocket_cache', JSON.stringify(state));
       renderItinerary();
     }
@@ -1073,6 +1327,7 @@
       const temp = items[idx];
       items[idx] = items[target];
       items[target] = temp;
+      batchSelectedIndices.clear();
       renderItinerary();
       await saveState();
     }
@@ -1080,12 +1335,13 @@
     async function deleteItinerary(idx) {
       if (!confirm('確定要刪除這筆行程嗎？')) return;
       state.days[state.selectedDay].items.splice(idx, 1);
+      batchSelectedIndices.clear();
       renderItinerary();
       await saveState();
     }
 
     // ==========================================
-    // 7. 行程新增／編輯 Modal
+    // 8. 行程新增／編輯 Modal
     // ==========================================
     let editingIndex = null;
     let draftCategoryType = '景點';
@@ -1095,6 +1351,7 @@
     let draftSteps = [];
 
     function openItineraryModal(idx = null) {
+      openCardMenuKey = null;
       editingIndex = idx;
       const isEdit = idx !== null;
       const item = isEdit ? JSON.parse(JSON.stringify(state.days[state.selectedDay].items[idx])) : {};
@@ -1308,7 +1565,7 @@
       if (titleLabel) titleLabel.textContent = tp === '交通' ? '交通名稱 *' : '行程名稱 *';
     }
 
-    // --- 相關附件編輯（多檔上傳、改名、排序、刪除、不裁切） ---
+    // --- 相關附件編輯 ---
     function removeDraftAttachment(i) {
       draftAttachments.splice(i, 1);
       renderDraftAttachments();
@@ -1371,7 +1628,6 @@
         };
       }
 
-      // 若私人 Bucket 尚未建立，自動改存至既有 travel-guides 避免中斷使用
       const { error: pubErr } = await supabaseClient.storage
         .from(GUIDE_STORAGE_BUCKET)
         .upload(storagePath, blob, { contentType, upsert: false });
@@ -1833,15 +2089,14 @@
         currentItems.push(newItem);
       }
 
-      state.days[state.selectedDay].items = autoSortCurrentDayItems(currentItems);
-
+      batchSelectedIndices.clear();
       forceCloseModal();
       renderItinerary();
       await saveState();
     }
 
     // ==========================================
-    // 8. 飯店憑證、匯率與記帳（完全保留）
+    // 9. 飯店憑證、匯率與記帳
     // ==========================================
     function renderInfos() {
       const list = document.getElementById('infoList');
@@ -2032,7 +2287,7 @@
     }
 
     // ==========================================
-    // 9. 圖片燈箱（支援雙指縮放與雙擊還原）與 PDF 檢視器
+    // 10. 圖片燈箱（支援雙指縮放與雙擊還原）與 PDF 檢視器
     // ==========================================
     let lbScale = 1;
     let lbTranslateX = 0;
@@ -2139,6 +2394,13 @@
         if (e.touches.length === 0) isDraggingLb = false;
       }, { passive: true });
     })();
+
+    document.addEventListener('click', () => {
+      if (openCardMenuKey !== null) {
+        openCardMenuKey = null;
+        renderItinerary();
+      }
+    });
 
     function showModal(html) {
       document.getElementById('modalContent').innerHTML = html;
