@@ -68,7 +68,7 @@
         <span id="batchCountHint" class="hidden text-xs font-bold rose-deep-text">已選 0 項</span>
       </div>
 
-      <!-- 批次移動操作列（僅在調整順序／批次移動模式且有勾選項目時顯示） -->
+      <!-- 批次移動操作列 -->
       <div id="batchActionBar" class="hidden card p-3 bg-[#FAF6F5] border-[#B7808B] space-y-2.5">
         <div class="flex items-center justify-between text-xs">
           <span class="font-bold text-[#493D40]" id="batchSelectedLabel">已勾選 0 張行程</span>
@@ -176,12 +176,17 @@
     </div>
   </nav>
 
-  <!-- 通用 Modal -->
-  <div id="modalBackdrop" class="fixed inset-0 bg-[#493D40]/45 z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4" onclick="closeModal(event)">
+  <!-- 通用 Modal（避免拖曳全選文字時誤觸背景導致閃退） -->
+  <div id="modalBackdrop" class="fixed inset-0 bg-[#493D40]/45 z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div id="modalContent" class="bg-white rounded-t-2xl sm:rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-xl border border-[#E9D8DC]" onclick="event.stopPropagation()"></div>
   </div>
 
-  <!-- 圖片全螢幕原比例預覽燈箱（支援手機雙指放大與雙擊還原） -->
+  <!-- 次層 Modal（用於從主行程卡片直接新增／編輯周邊探索項目） -->
+  <div id="subModalBackdrop" class="fixed inset-0 bg-[#493D40]/55 z-[55] hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div id="subModalContent" class="bg-white rounded-t-2xl sm:rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-2xl border border-[#E9D8DC]" onclick="event.stopPropagation()"></div>
+  </div>
+
+  <!-- 圖片全螢幕原比例預覽燈箱 -->
   <div id="imageLightbox" class="fixed inset-0 bg-black/95 z-[60] hidden flex flex-col items-center justify-between p-3 select-none" onclick="closeLightbox()">
     <div class="w-full max-w-lg flex justify-between items-center text-white py-1 px-1 z-10">
       <span id="lightboxCaption" class="text-xs text-white/85 truncate pr-3"></span>
@@ -198,7 +203,7 @@
     <p class="text-[11px] text-white/65 pb-1">雙指可放大／縮小，雙擊圖片可快速還原</p>
   </div>
 
-  <!-- PDF 檢視 Modal（支援線上／離線 Blob 查看） -->
+  <!-- PDF 檢視 Modal -->
   <div id="pdfViewerModal" class="fixed inset-0 bg-[#493D40]/70 z-[65] hidden flex flex-col items-center justify-center p-3" onclick="closePdfViewer()">
     <div class="bg-white rounded-2xl w-full max-w-2xl h-[88vh] flex flex-col overflow-hidden shadow-2xl border border-[#E9D8DC]" onclick="event.stopPropagation()">
       <div class="px-4 py-3 border-b border-[#E9D8DC] flex items-center justify-between gap-2 bg-[#FAF6F5]">
@@ -213,9 +218,6 @@
   </div>
 
   <script>
-    // ==========================================
-    // 1. Supabase 連線資訊與儲存桶設定
-    // ==========================================
     const SUPABASE_URL = 'https://ouuglogbofaanleefyzw.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_9a6NrZK5jiDqSeZN6uVk6g_Y9JQAGh9';
     const TRIP_DOC_ID = 'current_trip';
@@ -223,12 +225,9 @@
     const PRIVATE_ATTACHMENTS_BUCKET = 'travel-attachments-private';
 
     const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
     const TRIP_TYPES = ['航班', '交通', '住宿', '餐廳', '景點', '特色體驗', '其他'];
+    const EXPLORATION_CATEGORIES = ['美食推薦', '咖啡甜點', '景點備案', '購物推薦', '其他備註'];
 
-    // ==========================================
-    // 2. IndexedDB 離線附件與圖片快取引擎
-    // ==========================================
     const IDB_NAME = 'TravelPocketOfflineDB';
     const IDB_STORE = 'offline_blobs';
 
@@ -347,7 +346,7 @@
       try {
         localStorage.setItem('travel_pocket_cache', JSON.stringify(state));
         const resolvedTasks = [];
-        for (const d of state.days) {
+        for (const d of (state.days || [])) {
           for (const item of (d.items || [])) {
             for (const step of (item.steps || [])) {
               const stepImgs = Array.isArray(step.images) ? step.images : (step.imageUrl ? [step.imageUrl] : []);
@@ -362,6 +361,12 @@
               if (!key || resolvedTasks.some(t => t.cacheKey === key)) continue;
               const url = await resolveAttachmentAccessibleUrl(att);
               if (url) resolvedTasks.push({ cacheKey: key, fetchUrl: url });
+            }
+            for (const exp of (item.explorations || [])) {
+              const photoUrl = exp && exp.photoUrl;
+              if (photoUrl && photoUrl.startsWith('http') && !resolvedTasks.some(t => t.cacheKey === photoUrl)) {
+                resolvedTasks.push({ cacheKey: photoUrl, fetchUrl: photoUrl });
+              }
             }
           }
         }
@@ -385,7 +390,7 @@
         }
         await resolveOfflineImages();
         btn.textContent = '✅ 已離線儲存';
-        alert(`離線行程包已更新！\n文字資料與 ${successCount} 個導航圖檔／附件已存入本機，飛航模式下也可查看。`);
+        alert(`離線行程包已更新！\n文字資料與 ${successCount} 個導航圖檔／附件／周邊照片已存入本機，飛航模式下也可查看。`);
         setTimeout(() => { btn.textContent = '📥 已離線備份'; }, 2500);
       } catch (err) {
         console.error(err);
@@ -394,9 +399,6 @@
       }
     }
 
-    // ==========================================
-    // 3. 預設資料與狀態管理
-    // ==========================================
     const DEFAULT_DATA = {
       tripTitle: "🇯🇵 東京親子自由行",
       tripDates: "2026/12/20 (日) – 12/23 (三) · 六本木",
@@ -421,7 +423,8 @@
                   destination: "remm Roppongi",
                   url: "https://www.google.com/maps/search/?api=1&query=remm%20Roppongi"
                 }
-              ]
+              ],
+              explorations: []
             },
             {
               time: "18:30",
@@ -437,7 +440,8 @@
                   destination: "Umegaoka Sushinomidori Ginzaten",
                   url: "https://www.google.com/maps/search/?api=1&query=Umegaoka%20Sushinomidori%20Ginzaten"
                 }
-              ]
+              ],
+              explorations: []
             }
           ]
         },
@@ -450,7 +454,8 @@
               title: "六本木飯店周邊早午餐",
               tag: "親子友善",
               note: "步行 5-6 分鐘內可達",
-              navLinks: []
+              navLinks: [],
+              explorations: []
             },
             {
               time: "18:00",
@@ -466,7 +471,8 @@
                   destination: "Asakusa Imahan Kokusai Dori Honten",
                   url: "https://www.google.com/maps/search/?api=1&query=Asakusa%20Imahan%20Kokusai%20Dori%20Honten"
                 }
-              ]
+              ],
+              explorations: []
             }
           ]
         },
@@ -479,7 +485,8 @@
               title: "六本木新城 / 麻布台之丘 散步",
               tag: "彈性行程",
               note: "室內外動線平緩，適合推車",
-              navLinks: []
+              navLinks: [],
+              explorations: []
             }
           ]
         },
@@ -492,7 +499,8 @@
               title: "飯店退房 & 前往機場",
               tag: "返程",
               note: "檢查護照、退稅單與隨身物品",
-              navLinks: []
+              navLinks: [],
+              explorations: []
             }
           ]
         }
@@ -531,9 +539,48 @@
     let state = JSON.parse(localStorage.getItem('travel_pocket_cache')) || JSON.parse(JSON.stringify(DEFAULT_DATA));
     const expandedGuides = {};
     const expandedAttachments = {};
+    const expandedExplorations = {};
     let openCardMenuKey = null;
     let isReorderBatchMode = false;
     let batchSelectedIndices = new Set();
+
+    function normalizeExplorations(rawList) {
+      if (!Array.isArray(rawList)) return [];
+      return rawList
+        .filter(Boolean)
+        .map(exp => ({
+          id: exp.id || ('exp_' + Math.random().toString(36).slice(2, 8)),
+          name: String(exp.name || '').trim(),
+          category: EXPLORATION_CATEGORIES.includes(exp.category) ? exp.category : '美食推薦',
+          description: String(exp.description || '').trim(),
+          mustTry: String(exp.mustTry || '').trim(),
+          hours: String(exp.hours || '').trim(),
+          walkTime: String(exp.walkTime || '').trim(),
+          mapUrl: String(exp.mapUrl || '').trim(),
+          bookingUrl: String(exp.bookingUrl || '').trim(),
+          photoUrl: String(exp.photoUrl || '').trim()
+        }))
+        .filter(exp => exp.name);
+    }
+
+    function ensureStateCompatibility() {
+      if (!state || typeof state !== 'object') {
+        state = JSON.parse(JSON.stringify(DEFAULT_DATA));
+      }
+      if (!Array.isArray(state.days)) {
+        state.days = JSON.parse(JSON.stringify(DEFAULT_DATA.days));
+      }
+      state.days.forEach(d => {
+        if (!Array.isArray(d.items)) d.items = [];
+        d.items.forEach(it => {
+          if (!Array.isArray(it.explorations)) {
+            it.explorations = [];
+          } else {
+            it.explorations = normalizeExplorations(it.explorations);
+          }
+        });
+      });
+    }
 
     function setSyncStatus(status, text) {
       const badge = document.getElementById('syncBadge');
@@ -560,19 +607,23 @@
 
         if (data && data.payload) {
           state = data.payload;
+          ensureStateCompatibility();
           localStorage.setItem('travel_pocket_cache', JSON.stringify(state));
           renderAll();
           setSyncStatus('ok', '☁️ 已與雲端同步');
         } else {
+          ensureStateCompatibility();
           await pushToCloud();
         }
       } catch (err) {
         console.warn('Supabase 讀取失敗，使用本地離線資料:', err);
+        ensureStateCompatibility();
         setSyncStatus('offline', '📴 離線模式（點擊重試）');
       }
     }
 
     async function saveState() {
+      ensureStateCompatibility();
       localStorage.setItem('travel_pocket_cache', JSON.stringify(state));
       await pushToCloud();
     }
@@ -599,6 +650,7 @@
     async function resetToDefault() {
       if (confirm("確定要重置為預設資料嗎？雲端上的紀錄也會被覆蓋喔。")) {
         state = JSON.parse(JSON.stringify(DEFAULT_DATA));
+        ensureStateCompatibility();
         batchSelectedIndices.clear();
         renderAll();
         await saveState();
@@ -677,9 +729,6 @@
       return list;
     }
 
-    // ==========================================
-    // 4. Google Maps 導航網址解析
-    // ==========================================
     function buildGeneratedMapsUrl(nav) {
       const mode = nav.mode || 'search';
       const dest = (nav.destination || '').trim();
@@ -715,9 +764,6 @@
         .filter(Boolean);
     }
 
-    // ==========================================
-    // 5. 時間解析與車程計算
-    // ==========================================
     function parseTimeToMinutes(str) {
       if (!str) return 9999;
       const m = String(str).trim().match(/(\d{1,2})\s*[:：]\s*(\d{2})/);
@@ -758,10 +804,374 @@
     }
 
     // ==========================================
-    // 6. 跨日期行程管理（移動、複製、批次移動與固定日期提醒）
+    // 周邊探索功能（新增／編輯／排序／加入正式行程）
+    // ==========================================
+    let subModalContext = null;
+    let draftExplorationItem = null;
+
+    function toggleExplorationsSection(dayIdx, itemIdx) {
+      const key = `${dayIdx}_${itemIdx}`;
+      expandedExplorations[key] = !expandedExplorations[key];
+      renderItinerary();
+    }
+
+    function getExplorationDefaultCategory(expCategory) {
+      if (expCategory === '美食推薦' || expCategory === '咖啡甜點') return '餐廳';
+      if (expCategory === '景點備案') return '景點';
+      if (expCategory === '購物推薦') return '景點';
+      return '其他';
+    }
+
+    function buildExplorationNote(exp) {
+      const lines = [];
+      if (exp.description) lines.push(exp.description);
+      if (exp.mustTry) lines.push(`必吃／必買：${exp.mustTry}`);
+      if (exp.hours) lines.push(`營業時間：${exp.hours}`);
+      if (exp.walkTime) lines.push(`預估步行：${exp.walkTime}`);
+      return lines.join('\n');
+    }
+
+    function openExplorationSubModal(mode, dayIdx, itemIdx, expIdx = null) {
+      openCardMenuKey = null;
+      const parentItem = state.days?.[dayIdx]?.items?.[itemIdx];
+      if (!parentItem) return;
+      const list = Array.isArray(parentItem.explorations) ? parentItem.explorations : [];
+      const existing = (expIdx !== null && list[expIdx]) ? JSON.parse(JSON.stringify(list[expIdx])) : null;
+
+      subModalContext = { mode, dayIdx, itemIdx, expIdx };
+      draftExplorationItem = {
+        id: (existing && existing.id) || ('exp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
+        name: (existing && existing.name) || '',
+        category: (existing && EXPLORATION_CATEGORIES.includes(existing.category)) ? existing.category : '美食推薦',
+        description: (existing && existing.description) || '',
+        mustTry: (existing && existing.mustTry) || '',
+        hours: (existing && existing.hours) || '',
+        walkTime: (existing && existing.walkTime) || '',
+        mapUrl: (existing && existing.mapUrl) || '',
+        bookingUrl: (existing && existing.bookingUrl) || '',
+        photoUrl: (existing && existing.photoUrl) || ''
+      };
+
+      const isEdit = existing !== null;
+      const subModal = document.getElementById('subModalContent');
+      subModal.innerHTML = `
+        <div class="flex items-center justify-between pb-2 border-b border-[#E9D8DC]">
+          <div>
+            <h3 class="font-bold text-base text-[#493D40]">${isEdit ? '編輯周邊推薦' : '新增周邊推薦'}</h3>
+            <p class="text-[11px] text-[#78686D] truncate">所屬行程：${escapeHtml(parentItem.title || '')}</p>
+          </div>
+          <button type="button" onclick="closeExplorationSubModal()" class="text-[#78686D] p-1">✕</button>
+        </div>
+
+        <div class="space-y-3 text-sm" autocomplete="off">
+          <div>
+            <label class="text-[11px] text-[#78686D]">名稱 *</label>
+            <input id="expSubName" autocomplete="off" value="${escapeHtml(draftExplorationItem.name)}"
+                   placeholder="如: 六本木咖啡館 / 附近伴手禮店"
+                   class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40] mt-0.5" />
+          </div>
+
+          <div>
+            <label class="text-xs font-bold text-[#493D40] block mb-1.5">分類</label>
+            <div class="flex flex-wrap gap-1.5" id="expCategoryChips">
+              ${EXPLORATION_CATEGORIES.map(cat => `
+                <button type="button" data-exp-cat="${cat}" onclick="selectExplorationCategory('${cat}')"
+                        class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                          draftExplorationItem.category === cat
+                            ? 'rose-bg text-white border-[#B7808B]'
+                            : 'bg-white rose-deep-text border-[#E9D8DC]'
+                        }">${cat}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div>
+            <label class="text-[11px] text-[#78686D]">推薦說明 (選填)</label>
+            <textarea id="expSubDesc" autocomplete="off" rows="2" placeholder="為何推薦或適合的時機..."
+                      class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40] mt-0.5">${escapeHtml(draftExplorationItem.description)}</textarea>
+          </div>
+
+          <div>
+            <label class="text-[11px] text-[#78686D]">必吃餐點或必買商品 (選填)</label>
+            <input id="expSubMustTry" autocomplete="off" value="${escapeHtml(draftExplorationItem.mustTry)}"
+                   placeholder="如: 焦糖布丁、限定餅乾罐"
+                   class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40] mt-0.5" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[11px] text-[#78686D]">營業時間 (選填)</label>
+              <input id="expSubHours" autocomplete="off" value="${escapeHtml(draftExplorationItem.hours)}"
+                     placeholder="如: 08:00–20:00"
+                     class="w-full px-2.5 py-2 border border-[#E9D8DC] rounded-xl text-xs text-[#493D40] mt-0.5" />
+            </div>
+            <div>
+              <label class="text-[11px] text-[#78686D]">預估步行時間 (選填)</label>
+              <input id="expSubWalk" autocomplete="off" value="${escapeHtml(draftExplorationItem.walkTime)}"
+                     placeholder="如: 步行約 4 分鐘"
+                     class="w-full px-2.5 py-2 border border-[#E9D8DC] rounded-xl text-xs text-[#493D40] mt-0.5" />
+            </div>
+          </div>
+
+          <div>
+            <label class="text-[11px] text-[#78686D]">Google Maps 連結 (選填)</label>
+            <input id="expSubMapUrl" autocomplete="off" value="${escapeHtml(draftExplorationItem.mapUrl)}"
+                   placeholder="https://www.google.com/maps/..."
+                   class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-xs text-[#493D40] mt-0.5 font-mono" />
+          </div>
+
+          <div>
+            <label class="text-[11px] text-[#78686D]">官網或訂位連結 (選填)</label>
+            <input id="expSubBookingUrl" autocomplete="off" value="${escapeHtml(draftExplorationItem.bookingUrl)}"
+                   placeholder="https://..."
+                   class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-xs text-[#493D40] mt-0.5 font-mono" />
+          </div>
+
+          <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold rose-deep-text">📷 照片（選填）</span>
+              <label class="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg rose-light rose-deep-text font-bold cursor-pointer">
+                <i data-lucide="image-plus" class="w-3.5 h-3.5"></i>
+                <span>上傳照片</span>
+                <input type="file" accept="image/*" onchange="handleExplorationPhotoUpload(this)" class="hidden" />
+              </label>
+            </div>
+            <div id="expSubPhotoStatus" class="text-[11px] text-[#78686D]"></div>
+            <div id="expSubPhotoPreview"></div>
+          </div>
+
+          <div class="flex gap-2 pt-2 sticky bottom-0 bg-white pb-1">
+            <button type="button" onclick="closeExplorationSubModal()" class="flex-1 py-2.5 rounded-xl bg-[#FAF6F5] text-[#78686D] font-medium border border-[#E9D8DC]">取消</button>
+            <button type="button" onclick="commitExplorationSubModal()" class="flex-1 py-2.5 rounded-xl rose-bg text-white font-bold">確認儲存</button>
+          </div>
+        </div>
+      `;
+
+      renderExplorationPhotoPreview();
+      document.getElementById('subModalBackdrop').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function selectExplorationCategory(cat) {
+      if (!draftExplorationItem) return;
+      draftExplorationItem.category = cat;
+      document.querySelectorAll('#expCategoryChips button').forEach(btn => {
+        const active = btn.getAttribute('data-exp-cat') === cat;
+        btn.className = `px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+          active ? 'rose-bg text-white border-[#B7808B]' : 'bg-white rose-deep-text border-[#E9D8DC]'
+        }`;
+      });
+    }
+
+    function renderExplorationPhotoPreview() {
+      const box = document.getElementById('expSubPhotoPreview');
+      if (!box || !draftExplorationItem) return;
+      if (!draftExplorationItem.photoUrl) {
+        box.innerHTML = `<p class="text-[11px] text-[#78686D]">未上傳照片時卡片不會顯示照片區塊。</p>`;
+        return;
+      }
+      box.innerHTML = `
+        <div class="relative rounded-lg overflow-hidden border border-[#E9D8DC] bg-white">
+          <img src="${escapeHtml(draftExplorationItem.photoUrl)}" class="w-full h-36 object-contain" />
+          <button type="button" onclick="removeExplorationPhoto()" class="absolute top-1.5 right-1.5 px-2 py-0.5 rounded bg-black/65 text-white text-[11px]">移除照片</button>
+        </div>
+      `;
+    }
+
+    function removeExplorationPhoto() {
+      if (!draftExplorationItem) return;
+      draftExplorationItem.photoUrl = '';
+      renderExplorationPhotoPreview();
+    }
+
+    async function handleExplorationPhotoUpload(inputEl) {
+      const file = inputEl.files && inputEl.files[0];
+      inputEl.value = '';
+      if (!file || !draftExplorationItem) return;
+      const statusEl = document.getElementById('expSubPhotoStatus');
+      if (statusEl) statusEl.textContent = '⏳ 照片上傳中...';
+
+      try {
+        const compressedBlob = await compressImageFile(file);
+        const fileName = `exp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.jpg`;
+        const { error: uploadError } = await supabaseClient.storage
+          .from(GUIDE_STORAGE_BUCKET)
+          .upload(fileName, compressedBlob, { contentType: 'image/jpeg', upsert: false });
+        if (uploadError) throw uploadError;
+
+        const { data: pubData } = supabaseClient.storage
+          .from(GUIDE_STORAGE_BUCKET)
+          .getPublicUrl(fileName);
+
+        draftExplorationItem.photoUrl = pubData.publicUrl;
+        await saveBlobToIDB(pubData.publicUrl, compressedBlob);
+        if (offlineObjectUrlMap[pubData.publicUrl]) {
+          URL.revokeObjectURL(offlineObjectUrlMap[pubData.publicUrl]);
+        }
+        offlineObjectUrlMap[pubData.publicUrl] = URL.createObjectURL(compressedBlob);
+
+        if (statusEl) statusEl.textContent = '✅ 已上傳照片';
+        renderExplorationPhotoPreview();
+      } catch (err) {
+        console.error('周邊照片上傳失敗:', err);
+        alert('照片上傳失敗，請確認網路狀態或 Supabase Storage 設定。');
+        if (statusEl) statusEl.textContent = '❌ 上傳失敗';
+      }
+    }
+
+    function closeExplorationSubModal() {
+      subModalContext = null;
+      draftExplorationItem = null;
+      document.getElementById('subModalBackdrop').classList.add('hidden');
+      document.getElementById('subModalContent').innerHTML = '';
+    }
+
+    async function commitExplorationSubModal() {
+      if (!subModalContext || !draftExplorationItem) return;
+      const name = (document.getElementById('expSubName')?.value || '').trim();
+      if (!name) return alert('請輸入名稱');
+
+      const payloadObj = {
+        id: draftExplorationItem.id,
+        name,
+        category: EXPLORATION_CATEGORIES.includes(draftExplorationItem.category) ? draftExplorationItem.category : '美食推薦',
+        description: (document.getElementById('expSubDesc')?.value || '').trim(),
+        mustTry: (document.getElementById('expSubMustTry')?.value || '').trim(),
+        hours: (document.getElementById('expSubHours')?.value || '').trim(),
+        walkTime: (document.getElementById('expSubWalk')?.value || '').trim(),
+        mapUrl: (document.getElementById('expSubMapUrl')?.value || '').trim(),
+        bookingUrl: (document.getElementById('expSubBookingUrl')?.value || '').trim(),
+        photoUrl: (draftExplorationItem.photoUrl || '').trim()
+      };
+
+      const { mode, dayIdx, itemIdx, expIdx } = subModalContext;
+
+      if (mode === 'modal_draft') {
+        if (expIdx !== null && expIdx !== undefined && draftExplorations[expIdx]) {
+          draftExplorations[expIdx] = payloadObj;
+        } else {
+          draftExplorations.push(payloadObj);
+        }
+        closeExplorationSubModal();
+        renderDraftExplorations();
+        return;
+      }
+
+      const parentItem = state.days?.[dayIdx]?.items?.[itemIdx];
+      if (!parentItem) {
+        closeExplorationSubModal();
+        return;
+      }
+      if (!Array.isArray(parentItem.explorations)) parentItem.explorations = [];
+
+      if (expIdx !== null && expIdx !== undefined && parentItem.explorations[expIdx]) {
+        parentItem.explorations[expIdx] = payloadObj;
+      } else {
+        parentItem.explorations.push(payloadObj);
+      }
+
+      expandedExplorations[`${dayIdx}_${itemIdx}`] = true;
+      closeExplorationSubModal();
+      renderItinerary();
+      await saveState();
+    }
+
+    async function moveExplorationItem(dayIdx, itemIdx, expIdx, dir) {
+      const list = state.days?.[dayIdx]?.items?.[itemIdx]?.explorations;
+      if (!Array.isArray(list)) return;
+      const target = expIdx + dir;
+      if (target < 0 || target >= list.length) return;
+      const temp = list[expIdx];
+      list[expIdx] = list[target];
+      list[target] = temp;
+      renderItinerary();
+      await saveState();
+    }
+
+    async function deleteExplorationItem(dayIdx, itemIdx, expIdx) {
+      const list = state.days?.[dayIdx]?.items?.[itemIdx]?.explorations;
+      if (!Array.isArray(list) || !list[expIdx]) return;
+      const targetName = list[expIdx].name || '此推薦項目';
+      if (!confirm(`確定要刪除周邊推薦「${targetName}」嗎？`)) return;
+      list.splice(expIdx, 1);
+      renderItinerary();
+      await saveState();
+    }
+
+    async function promoteExplorationToItinerary(dayIdx, itemIdx, expIdx) {
+      const day = state.days?.[dayIdx];
+      const items = day?.items;
+      if (!Array.isArray(items) || !items[itemIdx]) return;
+      const parentItem = items[itemIdx];
+      const exp = Array.isArray(parentItem.explorations) ? parentItem.explorations[expIdx] : null;
+      if (!exp) return;
+
+      const validMapUrl = normalizeValidUrl(exp.mapUrl);
+      const validBookingUrl = normalizeValidUrl(exp.bookingUrl);
+      const navLinks = [];
+      if (validMapUrl) {
+        navLinks.push({
+          name: '開啟 Google Maps 導航',
+          enabled: true,
+          mode: 'search',
+          destination: exp.name,
+          url: validMapUrl
+        });
+      }
+      const customLinks = [];
+      if (validBookingUrl) {
+        customLinks.push({
+          name: '官網 / 訂位連結',
+          url: validBookingUrl
+        });
+      }
+      const steps = exp.photoUrl
+        ? [{ title: exp.name, images: [exp.photoUrl], text: exp.description || '', mapUrl: validMapUrl }]
+        : [];
+
+      const promotedCard = {
+        categoryType: getExplorationDefaultCategory(exp.category),
+        type: 'general',
+        time: parentItem.time || '彈性',
+        tag: exp.category || '周邊推薦',
+        title: exp.name,
+        origin: '',
+        destination: '',
+        departTime: '',
+        arriveTime: '',
+        vehicle: '',
+        trainCode: '',
+        backupTrain: '',
+        boardingSpot: '',
+        exitInfo: '',
+        ticketStatus: '',
+        ticketUrl: '',
+        customLinks,
+        attachments: [],
+        note: buildExplorationNote(exp),
+        navLinks,
+        steps,
+        explorations: []
+      };
+
+      items.splice(itemIdx + 1, 0, promotedCard);
+      batchSelectedIndices.clear();
+      renderItinerary();
+      await saveState();
+      alert(`已將「${exp.name}」加入正式行程，並插入於「${parentItem.title}」下方。`);
+    }
+
+    // ==========================================
+    // 跨日期行程管理
     // ==========================================
     function cloneItineraryItem(item) {
-      return JSON.parse(JSON.stringify(item));
+      const cloned = JSON.parse(JSON.stringify(item));
+      if (!Array.isArray(cloned.explorations)) {
+        cloned.explorations = [];
+      } else {
+        cloned.explorations = normalizeExplorations(cloned.explorations);
+      }
+      return cloned;
     }
 
     function getFixedDateItemsSummary(items) {
@@ -801,6 +1211,7 @@
       if (!item) return;
       const isMove = mode === 'move';
       const currentDayLabel = state.days[dayIdx]?.label || `Day ${dayIdx + 1}`;
+      const expCount = Array.isArray(item.explorations) ? item.explorations.length : 0;
 
       const dayOptionsHtml = state.days.map((d, idx) => {
         const isCurrent = idx === dayIdx;
@@ -822,6 +1233,7 @@
           <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-1">
             <div class="text-[11px] text-[#78686D]">目前所在日期：${escapeHtml(currentDayLabel)}</div>
             <div class="font-bold text-[#493D40]">${escapeHtml(item.title || '')}</div>
+            ${expCount > 0 ? `<div class="text-[11px] rose-deep-text font-medium">含 ${expCount} 筆周邊探索推薦（將一併${isMove ? '移動' : '複製'}）</div>` : ''}
           </div>
 
           <div>
@@ -986,10 +1398,8 @@
       await saveState();
     }
 
-    // ==========================================
-    // 7. 渲染行程列表
-    // ==========================================
     function renderAll() {
+      ensureStateCompatibility();
       document.getElementById('tripTitle').textContent = state.tripTitle;
       document.getElementById('tripDates').textContent = state.tripDates;
       document.querySelectorAll('.currencyCode').forEach(el => el.textContent = state.currencyCode);
@@ -1029,6 +1439,7 @@
     }
 
     function renderItinerary() {
+      ensureStateCompatibility();
       const dayTabs = document.getElementById('dayTabs');
       dayTabs.style.gridTemplateColumns = `repeat(${Math.max(state.days.length, 1)}, minmax(0, 1fr))`;
 
@@ -1063,12 +1474,14 @@
         const isTransit = catType === '交通';
         const steps = Array.isArray(item.steps) ? item.steps : [];
         const attachments = Array.isArray(item.attachments) ? item.attachments : [];
+        const explorations = Array.isArray(item.explorations) ? item.explorations : [];
         const visibleNavs = getVisibleItemNavLinks(item);
         const customLinks = getItemCustomLinks(item);
 
         const secKey = `${state.selectedDay}_${idx}`;
         const isGuideOpen = !!expandedGuides[secKey];
         const isAttOpen = !!expandedAttachments[secKey];
+        const isExpOpen = !!expandedExplorations[secKey];
         const isMenuOpen = openCardMenuKey === secKey;
         const isChecked = batchSelectedIndices.has(idx);
 
@@ -1089,7 +1502,6 @@
 
         return `
         <div class="card p-4 space-y-3 relative ${isChecked ? 'ring-2 ring-[#B7808B] bg-[#FAF6F5]/40' : ''}">
-          <!-- 頂部標籤與排序／跨日選單／編輯／刪除 -->
           <div class="flex items-start justify-between gap-2">
             <div class="flex items-center flex-wrap gap-1.5">
               ${isReorderBatchMode ? `
@@ -1135,10 +1547,8 @@
             </div>
           </div>
 
-          <!-- 標題 -->
           <h3 class="font-bold text-base text-[#493D40] leading-snug">${escapeHtml(item.title)}</h3>
 
-          <!-- 交通卡片：左右排列出發與抵達，中間箭頭與車程時間 -->
           ${hasLeftRight ? `
             <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2.5">
               <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
@@ -1169,10 +1579,8 @@
             </div>
           ` : ''}
 
-          <!-- 注意事項 / 備註 -->
           ${item.note ? `<p class="text-xs text-[#78686D] leading-relaxed bg-[#FAF6F5] p-2.5 rounded-lg border border-[#E9D8DC]/60 whitespace-pre-line">${escapeHtml(item.note)}</p>` : ''}
 
-          <!-- Google Maps 導航按鈕 -->
           ${visibleNavs.length > 0 ? `
             <div class="flex flex-wrap gap-1.5">
               ${visibleNavs.map(nav => `
@@ -1185,7 +1593,6 @@
             </div>
           ` : ''}
 
-          <!-- 多組自訂外部連結 -->
           ${customLinks.length > 0 ? `
             <div class="flex flex-wrap gap-1.5">
               ${customLinks.map(lk => `
@@ -1198,7 +1605,6 @@
             </div>
           ` : ''}
 
-          <!-- 相關附件（未上傳時完全不顯示；預設收合顯示「相關附件（X 個）」） -->
           ${attachments.length > 0 ? `
             <div class="pt-1.5 border-t border-[#E9D8DC]">
               <button type="button" onclick="toggleAttachmentsSection(${state.selectedDay}, ${idx})"
@@ -1249,7 +1655,6 @@
             </div>
           ` : ''}
 
-          <!-- 圖文導航（所有行程類型皆可用，預設收合） -->
           ${steps.length > 0 ? `
             <div class="pt-1.5 border-t border-[#E9D8DC]">
               <button type="button" onclick="toggleGuideSteps(${state.selectedDay}, ${idx})"
@@ -1304,6 +1709,91 @@
               ` : ''}
             </div>
           ` : ''}
+
+          ${explorations.length > 0 ? `
+            <div class="pt-1.5 border-t border-[#E9D8DC]">
+              <button type="button" onclick="toggleExplorationsSection(${state.selectedDay}, ${idx})"
+                      class="w-full py-2.5 px-3 rounded-xl rose-light rose-deep-text text-xs font-bold flex items-center justify-between active:opacity-85">
+                <span class="inline-flex items-center gap-1.5">
+                  <i data-lucide="compass" class="w-4 h-4"></i>
+                  <span>周邊探索（${explorations.length} 個推薦）</span>
+                </span>
+                <span class="inline-flex items-center gap-1 text-[11px]">
+                  <span>${isExpOpen ? '收合' : '展開'}</span>
+                  <i data-lucide="${isExpOpen ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4"></i>
+                </span>
+              </button>
+
+              ${isExpOpen ? `
+                <div class="mt-2.5 space-y-2.5">
+                  ${explorations.map((exp, eIdx) => {
+                    const validMap = normalizeValidUrl(exp.mapUrl);
+                    const validBook = normalizeValidUrl(exp.bookingUrl);
+                    return `
+                    <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2">
+                      <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-center flex-wrap gap-1.5 min-w-0">
+                          <span class="px-2 py-0.5 rounded-md rose-light rose-deep-text font-bold text-[11px]">${escapeHtml(exp.category || '美食推薦')}</span>
+                          <span class="font-bold text-sm text-[#493D40] break-words">${escapeHtml(exp.name)}</span>
+                        </div>
+                        <div class="flex items-center gap-0.5 shrink-0">
+                          <button type="button" onclick="moveExplorationItem(${state.selectedDay}, ${idx}, ${eIdx}, -1)" ${eIdx === 0 ? 'disabled' : ''} title="上移" class="p-1 rounded bg-white text-[#78686D] disabled:opacity-30 border border-[#E9D8DC]">
+                            <i data-lucide="chevron-up" class="w-3 h-3"></i>
+                          </button>
+                          <button type="button" onclick="moveExplorationItem(${state.selectedDay}, ${idx}, ${eIdx}, 1)" ${eIdx === explorations.length - 1 ? 'disabled' : ''} title="下移" class="p-1 rounded bg-white text-[#78686D] disabled:opacity-30 border border-[#E9D8DC]">
+                            <i data-lucide="chevron-down" class="w-3 h-3"></i>
+                          </button>
+                          <button type="button" onclick="openExplorationSubModal('card_edit', ${state.selectedDay}, ${idx}, ${eIdx})" class="text-[11px] text-[#78686D] hover:text-[#98636F] px-1">編輯</button>
+                          <button type="button" onclick="deleteExplorationItem(${state.selectedDay}, ${idx}, ${eIdx})" class="text-[11px] text-[#A6959A] hover:text-[#98636F] px-0.5">刪除</button>
+                        </div>
+                      </div>
+
+                      ${exp.description ? `<p class="text-xs text-[#493D40] leading-relaxed whitespace-pre-line">${escapeHtml(exp.description)}</p>` : ''}
+
+                      ${(exp.mustTry || exp.hours || exp.walkTime) ? `
+                        <div class="space-y-1 text-xs text-[#78686D]">
+                          ${exp.mustTry ? `<div><span class="font-medium text-[#493D40]">必吃／必買：</span>${escapeHtml(exp.mustTry)}</div>` : ''}
+                          ${exp.hours ? `<div><span class="font-medium text-[#493D40]">營業時間：</span>${escapeHtml(exp.hours)}</div>` : ''}
+                          ${exp.walkTime ? `<div><span class="font-medium text-[#493D40]">預估步行：</span>${escapeHtml(exp.walkTime)}</div>` : ''}
+                        </div>
+                      ` : ''}
+
+                      ${exp.photoUrl ? `
+                        <div class="rounded-lg overflow-hidden border border-[#E9D8DC] bg-white">
+                          <img data-src="${escapeHtml(exp.photoUrl)}" src="${escapeHtml(exp.photoUrl)}" alt="${escapeHtml(exp.name)}"
+                               onclick="openLightbox(this.src, '${escapeHtml(exp.name)}')"
+                               class="w-full h-auto object-contain mx-auto cursor-zoom-in block" />
+                        </div>
+                      ` : ''}
+
+                      <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+                        ${validMap ? `
+                          <a href="${escapeHtml(validMap)}" target="_blank" rel="noopener noreferrer"
+                             class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg rose-light rose-deep-text text-[11px] font-bold">
+                            <i data-lucide="map-pin" class="w-3 h-3"></i>
+                            <span>Google Maps</span>
+                          </a>
+                        ` : ''}
+                        ${validBook ? `
+                          <a href="${escapeHtml(validBook)}" target="_blank" rel="noopener noreferrer"
+                             class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg rose-light rose-deep-text text-[11px] font-bold">
+                            <i data-lucide="external-link" class="w-3 h-3"></i>
+                            <span>官網／訂位</span>
+                          </a>
+                        ` : ''}
+                        <button type="button" onclick="promoteExplorationToItinerary(${state.selectedDay}, ${idx}, ${eIdx})"
+                                class="ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg rose-bg text-white text-[11px] font-bold active:opacity-90">
+                          <i data-lucide="calendar-plus" class="w-3 h-3"></i>
+                          <span>加入正式行程</span>
+                        </button>
+                      </div>
+                    </div>
+                  `;
+                  }).join('')}
+                </div>
+              ` : ''}
+            </div>
+          ` : ''}
         </div>
         `;
       }).join('');
@@ -1333,22 +1823,25 @@
     }
 
     async function deleteItinerary(idx) {
-      if (!confirm('確定要刪除這筆行程嗎？')) return;
+      const targetItem = state.days?.[state.selectedDay]?.items?.[idx];
+      const expCount = Array.isArray(targetItem?.explorations) ? targetItem.explorations.length : 0;
+      const msg = expCount > 0
+        ? `⚠️ 這筆行程包含 ${expCount} 個周邊探索推薦項目，刪除主行程後所屬推薦項目也會一併移除。\n確定要刪除「${targetItem.title || '這筆行程'}」嗎？`
+        : '確定要刪除這筆行程嗎？';
+      if (!confirm(msg)) return;
       state.days[state.selectedDay].items.splice(idx, 1);
       batchSelectedIndices.clear();
       renderItinerary();
       await saveState();
     }
 
-    // ==========================================
-    // 8. 行程新增／編輯 Modal
-    // ==========================================
     let editingIndex = null;
     let draftCategoryType = '景點';
     let draftNavLinks = [];
     let draftCustomLinks = [];
     let draftAttachments = [];
     let draftSteps = [];
+    let draftExplorations = [];
 
     function openItineraryModal(idx = null) {
       openCardMenuKey = null;
@@ -1400,14 +1893,15 @@
         mapUrl: s.mapUrl || ''
       })) : [];
 
+      draftExplorations = normalizeExplorations(item.explorations);
+
       showModal(`
         <div class="flex items-center justify-between pb-2 border-b border-[#E9D8DC]">
           <h3 class="font-bold text-base text-[#493D40]">${isEdit ? '編輯行程' : '新增行程'} (${escapeHtml(state.days[state.selectedDay].label)})</h3>
           <button type="button" onclick="forceCloseModal()" class="text-[#78686D] p-1">✕</button>
         </div>
 
-        <div class="space-y-3 text-sm">
-          <!-- 行程類型選擇 -->
+        <div class="space-y-3 text-sm" autocomplete="off">
           <div>
             <label class="text-xs font-bold text-[#493D40] block mb-1.5">行程類型</label>
             <div class="flex flex-wrap gap-1.5" id="typeChipsBox">
@@ -1422,81 +1916,77 @@
             </div>
           </div>
 
-          <!-- 通用欄位 -->
           <div class="grid grid-cols-2 gap-2">
             <div>
               <label class="text-[11px] text-[#78686D]">開始時間 / 時段</label>
-              <input id="fTime" value="${escapeHtml(item.time || '')}" placeholder="如: 09:30 或 晚餐" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40] mt-0.5" />
+              <input id="fTime" autocomplete="off" value="${escapeHtml(item.time || '')}" placeholder="如: 09:30 或 晚餐" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40] mt-0.5" />
             </div>
             <div>
               <label class="text-[11px] text-[#78686D]">標籤 (選填)</label>
-              <input id="fTag" value="${escapeHtml(item.tag || '')}" placeholder="如: 已預約 / 親子" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40] mt-0.5" />
+              <input id="fTag" autocomplete="off" value="${escapeHtml(item.tag || '')}" placeholder="如: 已預約 / 親子" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40] mt-0.5" />
             </div>
           </div>
 
           <div>
             <label class="text-[11px] text-[#78686D]" id="fTitleLabel">${draftCategoryType === '交通' ? '交通名稱 *' : '行程名稱 *'}</label>
-            <input id="fTitle" value="${escapeHtml(item.title || '')}" placeholder="${draftCategoryType === '交通' ? '如: 成田特快 N\'EX 前往東京' : '如: 淺草寺 / 梅丘壽司美登利'}" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40] mt-0.5" />
+            <input id="fTitle" autocomplete="off" value="${escapeHtml(item.title || '')}" placeholder="${draftCategoryType === '交通' ? '如: 成田特快 N\'EX 前往東京' : '如: 淺草寺 / 梅丘壽司美登利'}" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40] mt-0.5" />
           </div>
 
-          <!-- 交通專屬欄位 -->
           <div id="transitEditorBox" class="${draftCategoryType === '交通' ? '' : 'hidden'} p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2.5">
             <div class="text-xs font-bold rose-deep-text">🚆 交通資訊（所有欄位皆可選填，未填不顯示）</div>
             <div class="grid grid-cols-2 gap-2">
               <div>
                 <label class="text-[11px] text-[#78686D]">出發地點</label>
-                <input id="fOrigin" value="${escapeHtml(item.origin || '')}" placeholder="如: 成田機場第2航廈" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
+                <input id="fOrigin" autocomplete="off" value="${escapeHtml(item.origin || '')}" placeholder="如: 成田機場第2航廈" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
               </div>
               <div>
                 <label class="text-[11px] text-[#78686D]">抵達地點</label>
-                <input id="fDestination" value="${escapeHtml(item.destination || '')}" placeholder="如: 東京站 / 六本木" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
+                <input id="fDestination" autocomplete="off" value="${escapeHtml(item.destination || '')}" placeholder="如: 東京站 / 六本木" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
               </div>
             </div>
             <div class="grid grid-cols-2 gap-2">
               <div>
                 <label class="text-[11px] text-[#78686D]">出發時間</label>
-                <input id="fDepartTime" value="${escapeHtml(item.departTime || '')}" placeholder="如: 14:44" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
+                <input id="fDepartTime" autocomplete="off" value="${escapeHtml(item.departTime || '')}" placeholder="如: 14:44" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
               </div>
               <div>
                 <label class="text-[11px] text-[#78686D]">抵達時間</label>
-                <input id="fArriveTime" value="${escapeHtml(item.arriveTime || '')}" placeholder="如: 15:38" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
+                <input id="fArriveTime" autocomplete="off" value="${escapeHtml(item.arriveTime || '')}" placeholder="如: 15:38" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
               </div>
             </div>
             <div class="grid grid-cols-2 gap-2">
               <div>
                 <label class="text-[11px] text-[#78686D]">交通工具</label>
-                <input id="fVehicle" value="${escapeHtml(item.vehicle || '')}" placeholder="如: JR特急 / 地鐵 / 計程車" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
+                <input id="fVehicle" autocomplete="off" value="${escapeHtml(item.vehicle || '')}" placeholder="如: JR特急 / 地鐵 / 計程車" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
               </div>
               <div>
                 <label class="text-[11px] text-[#78686D]">車次</label>
-                <input id="fTrainCode" value="${escapeHtml(item.trainCode || '')}" placeholder="如: N'EX 28號" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
+                <input id="fTrainCode" autocomplete="off" value="${escapeHtml(item.trainCode || '')}" placeholder="如: N'EX 28號" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
               </div>
             </div>
             <div>
               <label class="text-[11px] text-[#78686D]">備用班次</label>
-              <input id="fBackupTrain" value="${escapeHtml(item.backupTrain || '')}" placeholder="如: 下一班 15:14 N'EX 30號" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
+              <input id="fBackupTrain" autocomplete="off" value="${escapeHtml(item.backupTrain || '')}" placeholder="如: 下一班 15:14 N'EX 30號" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
             </div>
             <div>
               <label class="text-[11px] text-[#78686D]">乘車地點</label>
-              <input id="fBoardingSpot" value="${escapeHtml(item.boardingSpot || '')}" placeholder="如: B1 JR 東日本旅行服務中心旁月台" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
+              <input id="fBoardingSpot" autocomplete="off" value="${escapeHtml(item.boardingSpot || '')}" placeholder="如: B1 JR 東日本旅行服務中心旁月台" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
             </div>
             <div>
               <label class="text-[11px] text-[#78686D]">下車出口</label>
-              <input id="fExitInfo" value="${escapeHtml(item.exitInfo || '')}" placeholder="如: 八重洲南口 / 4a出口電梯" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
+              <input id="fExitInfo" autocomplete="off" value="${escapeHtml(item.exitInfo || '')}" placeholder="如: 八重洲南口 / 4a出口電梯" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
             </div>
             <div>
               <label class="text-[11px] text-[#78686D]">購票狀態</label>
-              <input id="fTicketStatus" value="${escapeHtml(item.ticketStatus || '')}" placeholder="如: 已劃位 / 刷西瓜卡" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
+              <input id="fTicketStatus" autocomplete="off" value="${escapeHtml(item.ticketStatus || '')}" placeholder="如: 已劃位 / 刷西瓜卡" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs bg-white mt-0.5" />
             </div>
           </div>
 
-          <!-- 注意事項 -->
           <div>
             <label class="text-[11px] text-[#78686D]">注意事項 (選填)</label>
-            <textarea id="fNote" rows="2" placeholder="輸入注意事項、訂位代號或親子提醒..." class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40] mt-0.5">${escapeHtml(item.note || '')}</textarea>
+            <textarea id="fNote" autocomplete="off" rows="2" placeholder="輸入注意事項、訂位代號或親子提醒..." class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40] mt-0.5">${escapeHtml(item.note || '')}</textarea>
           </div>
 
-          <!-- 1. Google Maps 導航連結 -->
           <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2">
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold rose-deep-text">🗺️ Google Maps 導航連結（選填）</span>
@@ -1505,7 +1995,6 @@
             <div id="draftNavsContainer" class="space-y-2"></div>
           </div>
 
-          <!-- 2. 自訂連結 -->
           <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2">
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold rose-deep-text">🔗 自訂連結</span>
@@ -1514,7 +2003,6 @@
             <div id="draftCustomLinksContainer" class="space-y-2"></div>
           </div>
 
-          <!-- 3. 相關附件（選填，擺放於「自訂連結」與「圖文導航步驟」之間） -->
           <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2.5">
             <div class="flex items-center justify-between gap-2">
               <span class="text-xs font-bold rose-deep-text">📎 相關附件（選填）</span>
@@ -1529,13 +2017,20 @@
             <div id="draftAttachmentsContainer" class="space-y-2"></div>
           </div>
 
-          <!-- 4. 圖文導航步驟（與相關附件獨立管理） -->
           <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2.5">
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold rose-deep-text">📸 圖文導航步驟</span>
               <button type="button" onclick="addDraftStep()" class="text-xs px-2.5 py-1 rounded-lg rose-bg text-white font-bold">＋ 新增步驟</button>
             </div>
             <div id="draftStepsContainer" class="space-y-2.5"></div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold rose-deep-text">🧭 周邊探索推薦（選填）</span>
+              <button type="button" onclick="openModalDraftExploration()" class="text-xs px-2.5 py-1 rounded-lg rose-light rose-deep-text font-bold">＋ 新增推薦</button>
+            </div>
+            <div id="draftExplorationsContainer" class="space-y-2"></div>
           </div>
 
           <div class="flex gap-2 pt-2 sticky bottom-0 bg-white pb-1">
@@ -1549,6 +2044,168 @@
       renderDraftCustomLinks();
       renderDraftAttachments();
       renderDraftSteps();
+      renderDraftExplorations();
+    }
+
+    function openModalDraftExploration(expIdx = null) {
+      const existing = (expIdx !== null && draftExplorations[expIdx])
+        ? JSON.parse(JSON.stringify(draftExplorations[expIdx]))
+        : null;
+
+      subModalContext = {
+        mode: 'modal_draft',
+        dayIdx: state.selectedDay,
+        itemIdx: editingIndex,
+        expIdx
+      };
+      draftExplorationItem = {
+        id: (existing && existing.id) || ('exp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
+        name: (existing && existing.name) || '',
+        category: (existing && EXPLORATION_CATEGORIES.includes(existing.category)) ? existing.category : '美食推薦',
+        description: (existing && existing.description) || '',
+        mustTry: (existing && existing.mustTry) || '',
+        hours: (existing && existing.hours) || '',
+        walkTime: (existing && existing.walkTime) || '',
+        mapUrl: (existing && existing.mapUrl) || '',
+        bookingUrl: (existing && existing.bookingUrl) || '',
+        photoUrl: (existing && existing.photoUrl) || ''
+      };
+
+      const isEdit = existing !== null;
+      const subModal = document.getElementById('subModalContent');
+      subModal.innerHTML = `
+        <div class="flex items-center justify-between pb-2 border-b border-[#E9D8DC]">
+          <h3 class="font-bold text-base text-[#493D40]">${isEdit ? '編輯周邊推薦' : '新增周邊推薦'}</h3>
+          <button type="button" onclick="closeExplorationSubModal()" class="text-[#78686D] p-1">✕</button>
+        </div>
+
+        <div class="space-y-3 text-sm" autocomplete="off">
+          <div>
+            <label class="text-[11px] text-[#78686D]">名稱 *</label>
+            <input id="expSubName" autocomplete="off" value="${escapeHtml(draftExplorationItem.name)}"
+                   placeholder="如: 附近甜點店 / 備案景點"
+                   class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40] mt-0.5" />
+          </div>
+
+          <div>
+            <label class="text-xs font-bold text-[#493D40] block mb-1.5">分類</label>
+            <div class="flex flex-wrap gap-1.5" id="expCategoryChips">
+              ${EXPLORATION_CATEGORIES.map(cat => `
+                <button type="button" data-exp-cat="${cat}" onclick="selectExplorationCategory('${cat}')"
+                        class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                          draftExplorationItem.category === cat
+                            ? 'rose-bg text-white border-[#B7808B]'
+                            : 'bg-white rose-deep-text border-[#E9D8DC]'
+                        }">${cat}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div>
+            <label class="text-[11px] text-[#78686D]">推薦說明 (選填)</label>
+            <textarea id="expSubDesc" autocomplete="off" rows="2" placeholder="推薦理由或補充..."
+                      class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40] mt-0.5">${escapeHtml(draftExplorationItem.description)}</textarea>
+          </div>
+
+          <div>
+            <label class="text-[11px] text-[#78686D]">必吃餐點或必買商品 (選填)</label>
+            <input id="expSubMustTry" autocomplete="off" value="${escapeHtml(draftExplorationItem.mustTry)}"
+                   placeholder="如: 招牌拿鐵、限定禮盒"
+                   class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40] mt-0.5" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[11px] text-[#78686D]">營業時間 (選填)</label>
+              <input id="expSubHours" autocomplete="off" value="${escapeHtml(draftExplorationItem.hours)}"
+                     placeholder="如: 10:00–21:00"
+                     class="w-full px-2.5 py-2 border border-[#E9D8DC] rounded-xl text-xs text-[#493D40] mt-0.5" />
+            </div>
+            <div>
+              <label class="text-[11px] text-[#78686D]">預估步行時間 (選填)</label>
+              <input id="expSubWalk" autocomplete="off" value="${escapeHtml(draftExplorationItem.walkTime)}"
+                     placeholder="如: 步行約 5 分鐘"
+                     class="w-full px-2.5 py-2 border border-[#E9D8DC] rounded-xl text-xs text-[#493D40] mt-0.5" />
+            </div>
+          </div>
+
+          <div>
+            <label class="text-[11px] text-[#78686D]">Google Maps 連結 (選填)</label>
+            <input id="expSubMapUrl" autocomplete="off" value="${escapeHtml(draftExplorationItem.mapUrl)}"
+                   placeholder="https://www.google.com/maps/..."
+                   class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-xs text-[#493D40] mt-0.5 font-mono" />
+          </div>
+
+          <div>
+            <label class="text-[11px] text-[#78686D]">官網或訂位連結 (選填)</label>
+            <input id="expSubBookingUrl" autocomplete="off" value="${escapeHtml(draftExplorationItem.bookingUrl)}"
+                   placeholder="https://..."
+                   class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-xs text-[#493D40] mt-0.5 font-mono" />
+          </div>
+
+          <div class="p-3 rounded-xl bg-[#FAF6F5] border border-[#E9D8DC] space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold rose-deep-text">📷 照片（選填）</span>
+              <label class="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg rose-light rose-deep-text font-bold cursor-pointer">
+                <i data-lucide="image-plus" class="w-3.5 h-3.5"></i>
+                <span>上傳照片</span>
+                <input type="file" accept="image/*" onchange="handleExplorationPhotoUpload(this)" class="hidden" />
+              </label>
+            </div>
+            <div id="expSubPhotoStatus" class="text-[11px] text-[#78686D]"></div>
+            <div id="expSubPhotoPreview"></div>
+          </div>
+
+          <div class="flex gap-2 pt-2 sticky bottom-0 bg-white pb-1">
+            <button type="button" onclick="closeExplorationSubModal()" class="flex-1 py-2.5 rounded-xl bg-[#FAF6F5] text-[#78686D] font-medium border border-[#E9D8DC]">取消</button>
+            <button type="button" onclick="commitExplorationSubModal()" class="flex-1 py-2.5 rounded-xl rose-bg text-white font-bold">確認</button>
+          </div>
+        </div>
+      `;
+
+      renderExplorationPhotoPreview();
+      document.getElementById('subModalBackdrop').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function moveDraftExploration(i, dir) {
+      const target = i + dir;
+      if (target < 0 || target >= draftExplorations.length) return;
+      const temp = draftExplorations[i];
+      draftExplorations[i] = draftExplorations[target];
+      draftExplorations[target] = temp;
+      renderDraftExplorations();
+    }
+
+    function removeDraftExploration(i) {
+      draftExplorations.splice(i, 1);
+      renderDraftExplorations();
+    }
+
+    function renderDraftExplorations() {
+      const container = document.getElementById('draftExplorationsContainer');
+      if (!container) return;
+      if (!Array.isArray(draftExplorations) || draftExplorations.length === 0) {
+        container.innerHTML = `<p class="text-[11px] text-[#78686D]">尚未新增周邊推薦；沒有項目時，主行程卡片不會顯示周邊探索區塊。</p>`;
+        return;
+      }
+      container.innerHTML = draftExplorations.map((exp, i) => `
+        <div class="p-2.5 rounded-xl bg-white border border-[#E9D8DC] space-y-1">
+          <div class="flex items-center justify-between gap-1">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="px-2 py-0.5 rounded rose-light rose-deep-text font-bold text-[10px] shrink-0">${escapeHtml(exp.category || '美食推薦')}</span>
+              <span class="text-xs font-bold text-[#493D40] truncate">${escapeHtml(exp.name || '')}</span>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" onclick="moveDraftExploration(${i}, -1)" ${i === 0 ? 'disabled' : ''} class="px-1.5 py-0.5 rounded bg-[#FAF6F5] text-xs disabled:opacity-30">↑</button>
+              <button type="button" onclick="moveDraftExploration(${i}, 1)" ${i === draftExplorations.length - 1 ? 'disabled' : ''} class="px-1.5 py-0.5 rounded bg-[#FAF6F5] text-xs disabled:opacity-30">↓</button>
+              <button type="button" onclick="openModalDraftExploration(${i})" class="px-1.5 py-0.5 text-xs text-[#78686D]">編輯</button>
+              <button type="button" onclick="removeDraftExploration(${i})" class="px-1.5 py-0.5 text-xs text-[#98636F]">刪除</button>
+            </div>
+          </div>
+          ${exp.walkTime || exp.mustTry ? `<div class="text-[11px] text-[#78686D] truncate">${escapeHtml([exp.walkTime, exp.mustTry].filter(Boolean).join(' · '))}</div>` : ''}
+        </div>
+      `).join('');
     }
 
     function selectCategoryType(tp) {
@@ -1565,7 +2222,6 @@
       if (titleLabel) titleLabel.textContent = tp === '交通' ? '交通名稱 *' : '行程名稱 *';
     }
 
-    // --- 相關附件編輯 ---
     function removeDraftAttachment(i) {
       draftAttachments.splice(i, 1);
       renderDraftAttachments();
@@ -1727,7 +2383,7 @@
           </div>
           <div>
             <label class="text-[10px] text-[#78686D]">自訂顯示名稱（選填，留空顯示檔名）</label>
-            <input value="${escapeHtml(att.name)}" oninput="draftAttachments[${i}].name = this.value"
+            <input autocomplete="off" value="${escapeHtml(att.name)}" oninput="draftAttachments[${i}].name = this.value"
                    placeholder="${escapeHtml(fallbackName)}"
                    class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs mt-0.5" />
           </div>
@@ -1737,7 +2393,6 @@
       if (window.lucide) lucide.createIcons();
     }
 
-    // --- Google Maps 導航連結編輯 ---
     function addDraftNavLink() {
       draftNavLinks.push({
         name: '',
@@ -1792,7 +2447,7 @@
 
           <div>
             <label class="text-[11px] text-[#78686D]">按鈕顯示名稱</label>
-            <input value="${escapeHtml(nav.name)}" oninput="draftNavLinks[${i}].name = this.value" placeholder="如: 前往乘車地點 / 開啟 Google Maps 導航" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs mt-0.5" />
+            <input autocomplete="off" value="${escapeHtml(nav.name)}" oninput="draftNavLinks[${i}].name = this.value" placeholder="如: 前往乘車地點 / 開啟 Google Maps 導航" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs mt-0.5" />
           </div>
 
           <div class="p-2 rounded-lg bg-[#FAF6F5] border border-[#E9D8DC]/70 space-y-1.5">
@@ -1805,8 +2460,8 @@
             </div>
             ${nav.mode === 'directions' ? `
               <div class="grid grid-cols-2 gap-1.5">
-                <input value="${escapeHtml(nav.origin)}" oninput="draftNavLinks[${i}].origin = this.value; syncNavUrlFromBuilder(${i});" placeholder="起點" class="px-2 py-1 border border-[#E9D8DC] rounded text-xs bg-white" />
-                <input value="${escapeHtml(nav.destination)}" oninput="draftNavLinks[${i}].destination = this.value; syncNavUrlFromBuilder(${i});" placeholder="終點" class="px-2 py-1 border border-[#E9D8DC] rounded text-xs bg-white" />
+                <input autocomplete="off" value="${escapeHtml(nav.origin)}" oninput="draftNavLinks[${i}].origin = this.value; syncNavUrlFromBuilder(${i});" placeholder="起點" class="px-2 py-1 border border-[#E9D8DC] rounded text-xs bg-white" />
+                <input autocomplete="off" value="${escapeHtml(nav.destination)}" oninput="draftNavLinks[${i}].destination = this.value; syncNavUrlFromBuilder(${i});" placeholder="終點" class="px-2 py-1 border border-[#E9D8DC] rounded text-xs bg-white" />
               </div>
               <select onchange="draftNavLinks[${i}].travelMode = this.value; syncNavUrlFromBuilder(${i});" class="w-full px-2 py-1 border border-[#E9D8DC] rounded text-xs bg-white">
                 <option value="transit" ${nav.travelMode === 'transit' ? 'selected' : ''}>🚃 大眾運輸</option>
@@ -1814,13 +2469,13 @@
                 <option value="driving" ${nav.travelMode === 'driving' ? 'selected' : ''}>🚗 開車</option>
               </select>
             ` : `
-              <input value="${escapeHtml(nav.destination)}" oninput="draftNavLinks[${i}].destination = this.value; syncNavUrlFromBuilder(${i});" placeholder="輸入地點名稱或地址以產生網址" class="w-full px-2 py-1 border border-[#E9D8DC] rounded text-xs bg-white" />
+              <input autocomplete="off" value="${escapeHtml(nav.destination)}" oninput="draftNavLinks[${i}].destination = this.value; syncNavUrlFromBuilder(${i});" placeholder="輸入地點名稱或地址以產生網址" class="px-2 py-1 border border-[#E9D8DC] rounded text-xs bg-white" />
             `}
           </div>
 
           <div>
             <label class="text-[11px] text-[#78686D]">導航網址（可直接貼上或修改）</label>
-            <input id="navUrlInput_${i}" value="${escapeHtml(nav.url)}" oninput="draftNavLinks[${i}].url = this.value" placeholder="https://www.google.com/maps/..." class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs mt-0.5 font-mono" />
+            <input autocomplete="off" id="navUrlInput_${i}" value="${escapeHtml(nav.url)}" oninput="draftNavLinks[${i}].url = this.value" placeholder="https://www.google.com/maps/..." class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs mt-0.5 font-mono" />
           </div>
         </div>
       `;
@@ -1828,7 +2483,6 @@
       if (window.lucide) lucide.createIcons();
     }
 
-    // --- 自訂外部連結編輯 ---
     function addDraftCustomLink() {
       draftCustomLinks.push({ name: '', url: '' });
       renderDraftCustomLinks();
@@ -1862,13 +2516,12 @@
               <button type="button" onclick="removeDraftCustomLink(${i})" class="px-1.5 py-0.5 text-xs text-[#98636F]">刪除</button>
             </div>
           </div>
-          <input value="${escapeHtml(lk.name)}" oninput="draftCustomLinks[${i}].name = this.value" placeholder="按鈕顯示名稱（未填預設為「開啟連結」）" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs" />
-          <input value="${escapeHtml(lk.url)}" oninput="draftCustomLinks[${i}].url = this.value" placeholder="連結網址（如 https://...）" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs" />
+          <input autocomplete="off" value="${escapeHtml(lk.name)}" oninput="draftCustomLinks[${i}].name = this.value" placeholder="按鈕顯示名稱（未填預設為「開啟連結」）" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs" />
+          <input autocomplete="off" value="${escapeHtml(lk.url)}" oninput="draftCustomLinks[${i}].url = this.value" placeholder="連結網址（如 https://...）" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs" />
         </div>
       `).join('');
     }
 
-    // --- 圖文導航步驟編輯 ---
     function addDraftStep() {
       draftSteps.push({ title: '', images: [], text: '', mapUrl: '' });
       renderDraftSteps();
@@ -1970,7 +2623,7 @@
               <button type="button" onclick="removeDraftStep(${i})" class="px-1.5 py-0.5 text-xs text-[#98636F]">刪除</button>
             </div>
           </div>
-          <input value="${escapeHtml(st.title)}" oninput="draftSteps[${i}].title = this.value" placeholder="步驟標題 (選填)" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs" />
+          <input autocomplete="off" value="${escapeHtml(st.title)}" oninput="draftSteps[${i}].title = this.value" placeholder="步驟標題 (選填)" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs" />
 
           <div class="space-y-1.5">
             <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg rose-light rose-deep-text text-xs font-bold cursor-pointer">
@@ -1991,8 +2644,8 @@
             ` : ''}
           </div>
 
-          <textarea rows="2" oninput="draftSteps[${i}].text = this.value" placeholder="文字說明 (選填)" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs">${escapeHtml(st.text)}</textarea>
-          <input value="${escapeHtml(st.mapUrl)}" oninput="draftSteps[${i}].mapUrl = this.value" placeholder="導航連結 (選填，https://...)" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs" />
+          <textarea autocomplete="off" rows="2" oninput="draftSteps[${i}].text = this.value" placeholder="文字說明 (選填)" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs">${escapeHtml(st.text)}</textarea>
+          <input autocomplete="off" value="${escapeHtml(st.mapUrl)}" oninput="draftSteps[${i}].mapUrl = this.value" placeholder="導航連結 (選填，https://...)" class="w-full px-2.5 py-1.5 border border-[#E9D8DC] rounded-lg text-xs" />
         </div>
       `;
       }).join('');
@@ -2055,6 +2708,8 @@
         }))
         .filter(s => s.title || s.images.length > 0 || s.text || s.mapUrl);
 
+      const validExplorations = normalizeExplorations(draftExplorations);
+
       const prevItem = editingIndex !== null ? (state.days[state.selectedDay].items[editingIndex] || {}) : {};
       const preservedTicketUrl = prevItem.ticketUrl || '';
 
@@ -2079,7 +2734,8 @@
         attachments: validAttachments,
         note: document.getElementById('fNote').value.trim(),
         navLinks: savedNavs,
-        steps: validSteps
+        steps: validSteps,
+        explorations: validExplorations
       };
 
       const currentItems = state.days[state.selectedDay].items || [];
@@ -2095,9 +2751,6 @@
       await saveState();
     }
 
-    // ==========================================
-    // 9. 飯店憑證、匯率與記帳
-    // ==========================================
     function renderInfos() {
       const list = document.getElementById('infoList');
       list.innerHTML = state.infos.map((info, idx) => `
@@ -2139,10 +2792,10 @@
       showModal(`
         <h3 class="font-bold text-base text-[#493D40]">新增重要資訊 / 憑證</h3>
         <div class="space-y-3 text-sm">
-          <input id="infoCat" placeholder="分類 (如: 飯店 / 機票代號 / 訂位編號)" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
-          <input id="infoTitle" placeholder="標題 (如: 華航去程訂位代號)" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
-          <textarea id="infoCopy" rows="2" placeholder="主要內容 (地址、訂位編號、電話) *" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]"></textarea>
-          <input id="infoSub" placeholder="補充說明 (如: 起飛時間 / 航廈)" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
+          <input id="infoCat" autocomplete="off" placeholder="分類 (如: 飯店 / 機票代號 / 訂位編號)" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
+          <input id="infoTitle" autocomplete="off" placeholder="標題 (如: 華航去程訂位代號)" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
+          <textarea id="infoCopy" autocomplete="off" rows="2" placeholder="主要內容 (地址、訂位編號、電話) *" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]"></textarea>
+          <input id="infoSub" autocomplete="off" placeholder="補充說明 (如: 起飛時間 / 航廈)" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl text-[#493D40]" />
           <div class="flex gap-2 pt-2">
             <button onclick="forceCloseModal()" class="flex-1 py-2.5 rounded-xl bg-[#FAF6F5] text-[#78686D] font-medium border border-[#E9D8DC]">取消</button>
             <button onclick="saveNewInfo()" class="flex-1 py-2.5 rounded-xl rose-bg text-white font-bold">儲存並同步</button>
@@ -2241,16 +2894,16 @@
         <div class="space-y-3 text-sm">
           <div>
             <label class="text-xs text-[#78686D]">旅程名稱</label>
-            <input id="editTitle" value="${escapeHtml(state.tripTitle)}" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl mt-1 text-[#493D40]" />
+            <input id="editTitle" autocomplete="off" value="${escapeHtml(state.tripTitle)}" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl mt-1 text-[#493D40]" />
           </div>
           <div>
             <label class="text-xs text-[#78686D]">日期與副標題</label>
-            <input id="editDates" value="${escapeHtml(state.tripDates)}" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl mt-1 text-[#493D40]" />
+            <input id="editDates" autocomplete="off" value="${escapeHtml(state.tripDates)}" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl mt-1 text-[#493D40]" />
           </div>
           <div class="grid grid-cols-2 gap-2">
             <div>
               <label class="text-xs text-[#78686D]">當地幣別代號</label>
-              <input id="editCurr" value="${escapeHtml(state.currencyCode)}" placeholder="JPY / SGD / THB" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl mt-1 text-[#493D40]" />
+              <input id="editCurr" autocomplete="off" value="${escapeHtml(state.currencyCode)}" placeholder="JPY / SGD / THB" class="w-full px-3 py-2 border border-[#E9D8DC] rounded-xl mt-1 text-[#493D40]" />
             </div>
             <div>
               <label class="text-xs text-[#78686D]">對台幣匯率</label>
@@ -2286,9 +2939,6 @@
       `);
     }
 
-    // ==========================================
-    // 10. 圖片燈箱（支援雙指縮放與雙擊還原）與 PDF 檢視器
-    // ==========================================
     let lbScale = 1;
     let lbTranslateX = 0;
     let lbTranslateY = 0;
@@ -2406,9 +3056,6 @@
       document.getElementById('modalContent').innerHTML = html;
       document.getElementById('modalBackdrop').classList.remove('hidden');
       if (window.lucide) lucide.createIcons();
-    }
-    function closeModal(e) {
-      if (e.target.id === 'modalBackdrop') forceCloseModal();
     }
     function forceCloseModal() {
       document.getElementById('modalBackdrop').classList.add('hidden');
